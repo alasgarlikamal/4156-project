@@ -3,8 +3,9 @@
 A Java/Spring Boot REST service backed by SQLite. The current MVP supports CRUD
 for courses, enrollments, coursework, submissions, work plans, tasks, and weekly
 course sessions, plus an iCalendar (`.ics`) export of a course's sessions
-(35 operations). Workload analysis, automatic work-plan generation, grading,
-progress analysis, and Google Calendar integration are planned features. No
+(36 operations), including manual submission grade recording. Workload analysis,
+automatic work-plan generation, progress analysis, and Google Calendar
+integration are planned features. No
 authentication is configured.
 
 ## Team

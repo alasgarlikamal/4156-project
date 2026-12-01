@@ -139,11 +139,32 @@ public class SubmissionService {
                 enrollment.getId(), coursework.getId(), id)) {
             throw new ConflictException(DUPLICATE_MESSAGE);
         }
+        if (!Objects.equals(submission.getEnrollment().getId(),
+                enrollment.getId())
+                || !Objects.equals(submission.getCoursework().getId(),
+                        coursework.getId())) {
+            submission.setGrade(null);
+        }
         submission.setEnrollment(enrollment);
         submission.setCoursework(coursework);
         if (request.submittedAt() != null) {
             submission.setSubmittedAt(request.submittedAt());
         }
+        return SubmissionResponse.from(submissionRepository.save(submission));
+    }
+
+    /**
+     * Records or replaces the externally supplied grade.
+     *
+     * @param id the submission id
+     * @param request the validated grade request
+     * @return the updated submission
+     * @throws NotFoundException if the submission does not exist
+     */
+    public SubmissionResponse updateGrade(final Long id,
+            final GradeRequest request) {
+        Submission submission = findSubmission(id);
+        submission.setGrade(request.grade().doubleValue());
         return SubmissionResponse.from(submissionRepository.save(submission));
     }
 
