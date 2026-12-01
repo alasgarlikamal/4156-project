@@ -51,6 +51,10 @@ public class Submission {
     @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 
+    /** Recorded percentage, or null when ungraded. */
+    @Column(name = "grade")
+    private Double grade;
+
     /**
      * Returns the primary key.
      *
@@ -121,6 +125,24 @@ public class Submission {
      */
     public void setSubmittedAt(final Instant submittedAt) {
         this.submittedAt = submittedAt;
+    }
+
+    /**
+     * Returns the recorded percentage grade.
+     *
+     * @return the grade, or null if ungraded
+     */
+    public Double getGrade() {
+        return grade;
+    }
+
+    /**
+     * Sets the recorded percentage grade.
+     *
+     * @param grade the percentage grade
+     */
+    public void setGrade(final Double grade) {
+        this.grade = grade;
     }
 
 }

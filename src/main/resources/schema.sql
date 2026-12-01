@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS submission (
     enrollment_id bigint not null,
     coursework_id bigint not null,
     submitted_at timestamp not null,
+    grade real check (grade between 0 and 100),
     primary key (id),
     constraint submission_enrollment_coursework_uk
         unique (enrollment_id, coursework_id),

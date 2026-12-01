@@ -41,6 +41,7 @@ resource-specific errors follow the table.
 | GET | `/submissions` | Optional `enrollmentId`, `courseworkId` | 200, submission array | 400 invalid parameters |
 | GET | `/submissions/{id}` | Submission ID | 200, submission object | 404 missing submission |
 | PUT | `/submissions/{id}` | Submission ID and submission body | 200, updated submission | 400 invalid body; 404 missing submission, enrollment, or coursework; 409 wrong course or duplicate pair |
+| PUT | `/submissions/{id}/grade` | Grade body | 200, updated submission | 400 invalid grade; 404 missing submission |
 | DELETE | `/submissions/{id}` | Submission ID | 204, empty body | 404 missing submission |
 | POST | `/workplans` | Work plan body | 201, work plan object | 400 invalid body; 404 missing enrollment |
 | GET | `/workplans` | Optional `enrollmentId` | 200, work plan array | 400 invalid parameters |
@@ -116,9 +117,27 @@ POST/PUT body:
 records. The coursework must belong to the enrollment's course, and each
 enrollment can submit a given coursework only once. `submittedAt` is optional:
 POST defaults it to the current time; PUT preserves the existing time when it
-is omitted or null. Responses contain `id`, `enrollmentId`, `courseworkId`, and
-`submittedAt`. Optional list filters are combined with AND; results are ordered
-by ID. Recording a submission does not calculate a grade.
+is omitted or null. Responses contain `id`, `enrollmentId`, `courseworkId`,
+`submittedAt`, and `grade`. Optional list filters are combined with AND; results
+are ordered by ID. New submissions are ungraded (`grade` is null).
+
+To record or replace a grade, send `PUT /api/submissions/{id}/grade`:
+
+```json
+{"grade":95.5}
+```
+
+The grade must be a non-null percentage from 0 to 100 inclusive. The response
+is the updated submission (200). Invalid grades return 400 and missing
+submissions return 404. Repeated requests replace the same grade rather than
+creating another record. Grades are exposed in submission GET responses.
+Changing the enrollment or coursework clears the grade; changing only the
+submission timestamp preserves it. No automatic grading is performed.
+
+For an existing SQLite database, Hibernate's configured schema update adds
+new columns. If necessary, stop the application, back up the database, inspect
+`PRAGMA table_info(submission);` and, only if `grade` is absent, run
+`ALTER TABLE submission ADD COLUMN grade REAL CHECK (grade BETWEEN 0 AND 100);`.
 
 ### Work plans
 
