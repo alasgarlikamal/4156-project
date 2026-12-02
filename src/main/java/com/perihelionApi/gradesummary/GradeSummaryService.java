@@ -1,0 +1,160 @@
+/* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+package com.perihelionApi.gradesummary;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.course.CourseRepository;
+import com.perihelionApi.coursework.Coursework;
+import com.perihelionApi.enrollment.EnrollmentRepository;
+import com.perihelionApi.submission.Submission;
+import com.perihelionApi.submission.SubmissionRepository;
+
+/** Calculates summaries from the latest recorded submission grades. */
+@Service
+@Transactional(readOnly = true)
+public class GradeSummaryService {
+
+    /** Decimal places returned for averages. */
+    private static final int AVERAGE_SCALE = 2;
+
+    /** Enrollment lookup. */
+    private final EnrollmentRepository enrollmentRepository;
+
+    /** Course lookup. */
+    private final CourseRepository courseRepository;
+
+    /** Grade source. */
+    private final SubmissionRepository submissionRepository;
+
+    /**
+     * Creates the grade summary service.
+     *
+     * @param enrollmentRepository the enrollment repository
+     * @param courseRepository the course repository
+     * @param submissionRepository the submission repository
+     */
+    public GradeSummaryService(final EnrollmentRepository enrollmentRepository,
+            final CourseRepository courseRepository,
+            final SubmissionRepository submissionRepository) {
+        this.enrollmentRepository = enrollmentRepository;
+        this.courseRepository = courseRepository;
+        this.submissionRepository = submissionRepository;
+    }
+
+    /**
+     * Calculates an enrollment's average and coursework grade history.
+     *
+     * @param enrollmentId the enrollment identifier
+     * @param from the first included UTC date
+     * @param to the last included UTC date
+     * @return the enrollment summary
+     */
+    public GradeSummaryResponse summarizeEnrollment(final Long enrollmentId,
+            final LocalDate from, final LocalDate to) {
+        validateRange(from, to);
+        Long courseId = enrollmentRepository.findById(enrollmentId)
+                .orElseThrow(() -> new NotFoundException(
+                        "Enrollment not found: " + enrollmentId))
+                .getCourse().getId();
+        List<GradeHistoryEntry> history = qualifyingGrades(submissionRepository
+                .findByEnrollmentIdOrderByIdAsc(enrollmentId),
+                courseId, from, to)
+                .stream()
+                .map(GradeSummaryService::historyEntry)
+                .sorted(Comparator.comparing(GradeHistoryEntry::dueDate)
+                        .thenComparing(GradeHistoryEntry::courseworkId))
+                .toList();
+        List<BigDecimal> grades = history.stream()
+                .map(entry -> BigDecimal.valueOf(entry.grade()))
+                .toList();
+        return new GradeSummaryResponse(enrollmentId, from, to,
+                responseAverage(grades), history.size(), history);
+    }
+
+    /**
+     * Calculates a class average with equal weight per contributing student.
+     *
+     * @param courseId the course identifier
+     * @param from the first included UTC date
+     * @param to the last included UTC date
+     * @return the course summary
+     */
+    public CourseGradeSummaryResponse summarizeCourse(final Long courseId,
+            final LocalDate from, final LocalDate to) {
+        validateRange(from, to);
+        if (!courseRepository.existsById(courseId)) {
+            throw new NotFoundException("Course not found: " + courseId);
+        }
+        var gradesByEnrollment = qualifyingGrades(submissionRepository
+                .findForGradeSummaryByCourseId(courseId), courseId, from, to)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        submission -> submission.getEnrollment().getId(),
+                        Collectors.mapping(
+                                s -> BigDecimal.valueOf(s.getGrade()),
+                                Collectors.toList())));
+        List<BigDecimal> studentAverages = gradesByEnrollment.values().stream()
+                .map(grades -> sum(grades).divide(
+                        BigDecimal.valueOf(grades.size()),
+                        MathContext.DECIMAL128))
+                .toList();
+        return new CourseGradeSummaryResponse(courseId, from, to,
+                responseAverage(studentAverages), studentAverages.size());
+    }
+
+    private static void validateRange(final LocalDate from,
+            final LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "from must be on or before to");
+        }
+    }
+
+    private static List<Submission> qualifyingGrades(
+            final List<Submission> submissions, final Long courseId,
+            final LocalDate from, final LocalDate to) {
+        return submissions.stream()
+                .filter(submission -> submission.getGrade() != null)
+                .filter(submission -> courseId.equals(
+                        submission.getCoursework().getCourse().getId()))
+                .filter(submission -> {
+                    LocalDate due = LocalDate.ofInstant(
+                            submission.getCoursework().getDeadline(),
+                            ZoneOffset.UTC);
+                    return !due.isBefore(from) && !due.isAfter(to);
+                })
+                .toList();
+    }
+
+    private static GradeHistoryEntry historyEntry(
+            final Submission submission) {
+        Coursework coursework = submission.getCoursework();
+        return new GradeHistoryEntry(coursework.getId(), coursework.getTitle(),
+                coursework.getDeadline(), submission.getGrade());
+    }
+
+    private static BigDecimal responseAverage(final List<BigDecimal> grades) {
+        if (grades.isEmpty()) {
+            return null;
+        }
+        return sum(grades).divide(BigDecimal.valueOf(grades.size()),
+                AVERAGE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal sum(final List<BigDecimal> grades) {
+        return grades.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+}
