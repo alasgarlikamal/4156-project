@@ -5,6 +5,7 @@ package com.perihelionApi.enrollment;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.LocalDate;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,8 +18,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.validation.Valid;
+import com.perihelionApi.workload.WorkloadResponse;
+import com.perihelionApi.workload.WorkloadService;
 
 /**
  * REST endpoints for creating, reading, updating, and deleting enrollments.
@@ -30,13 +34,19 @@ public class EnrollmentController {
     /** Business logic for enrollments. */
     private final EnrollmentService enrollmentService;
 
+    /** Workload analysis for enrollments. */
+    private final WorkloadService workloadService;
+
     /**
      * Creates the controller.
      *
      * @param enrollmentService the enrollment service
+    * @param workloadService   the workload service
      */
-    public EnrollmentController(final EnrollmentService enrollmentService) {
+    public EnrollmentController(final EnrollmentService enrollmentService,
+            final WorkloadService workloadService) {
         this.enrollmentService = enrollmentService;
+        this.workloadService = workloadService;
     }
 
     /**
@@ -75,6 +85,23 @@ public class EnrollmentController {
     @GetMapping("/{id}")
     public EnrollmentResponse get(@PathVariable final Long id) {
         return enrollmentService.get(id);
+    }
+
+    /**
+     * Analyzes an enrollment's workload over an inclusive date range.
+     *
+     * @param id   the enrollment id
+     * @param from the first date to include
+     * @param to   the last date to include
+     * @return workload grouped by Monday-to-Sunday weeks
+     */
+    @GetMapping("/{id}/workload")
+    public WorkloadResponse workload(@PathVariable final Long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            final LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            final LocalDate to) {
+        return workloadService.analyze(id, from, to);
     }
 
     /**
