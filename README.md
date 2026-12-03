@@ -2,10 +2,10 @@
 
 A Java/Spring Boot REST service backed by SQLite. The current MVP supports CRUD
 for courses, enrollments, coursework, submissions, work plans, tasks, and weekly
-course sessions, plus an iCalendar (`.ics`) export of a course's sessions
-(36 operations), including manual submission grade recording. Workload analysis,
-automatic work-plan generation, progress analysis, and Google Calendar
-integration are planned features. No
+course sessions, plus an iCalendar (`.ics`) export of a course's sessions,
+manual submission grade recording, grade summaries, and automatic work-plan
+generation (39 operations). Workload analysis, progress analysis, and Google
+Calendar integration are planned features. No
 authentication is configured.
 
 ## Team
@@ -57,6 +57,9 @@ fields, validation, status codes, call order, and valid/invalid usage scenarios.
 Each resource supports POST and GET on its base path, and GET, PUT, and DELETE
 on `/{id}`. Course sessions support PUT and DELETE on `/{sessionId}`, and
 `GET /api/courses/{courseId}/calendar.ics` exports them as calendar events.
+`POST /api/enrollments/{enrollmentId}/work-plan` generates a work plan: it
+splits the enrollment's coursework into tasks and spreads them over the days
+before each deadline.
 Create a course before its coursework and enrollments, then a work
 plan before its tasks. Delete dependent records first; there are no cascading
 deletes. Field rules, ordering, and 409 cases are in the API reference.
