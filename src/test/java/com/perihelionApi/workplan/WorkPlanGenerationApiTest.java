@@ -29,8 +29,7 @@ import com.perihelionApi.ApiTestSupport;
  * Full-application API tests for
  * {@code POST /api/enrollments/{enrollmentId}/work-plan}, with nothing
  * mocked. Each test creates its own course, enrollments and coursework
- * over HTTP through the shared {@link ApiTestSupport} helpers, so no test
- * depends on another or on rows already in the database.
+ * through the shared {@link ApiTestSupport} helpers.
  *
  * <p>Unless a test says otherwise the plan covers Monday 2026-11-02 to
  * Sunday 2026-11-08.
@@ -38,8 +37,7 @@ import com.perihelionApi.ApiTestSupport;
  * <p>Equivalence partitions, by input. Each test names the ones it covers.
  * <ul>
  * <li>enrollmentId: I1 existing (valid); I2 unknown (invalid); I3 not a
- *     number (invalid); I4 zero and negative, at and below the lowest
- *     possible id (invalid).</li>
+ *     number (invalid); I4 zero or negative (invalid).</li>
  * <li>Body: B1 valid; B2 a field missing; B3 start equal to end, the
  *     boundary; B4 a range of 367 days, just over the limit; B5 hours per
  *     day just outside 0 to 24; B6 hours per day on the boundaries 0 and
@@ -50,8 +48,8 @@ import com.perihelionApi.ApiTestSupport;
  * <li>Coursework deadline against the range: D1 inside; D2 on the first
  *     day; D3 the day after the last day.</li>
  * <li>Coursework state: S1 open; S2 submitted by the enrollment.</li>
- * <li>Coursework effort: E1 hundredths of an hour or coarser; E2 finer
- *     than the database keeps exactly.</li>
+ * <li>Coursework effort: E1 hundredths of an hour or coarser; E2 more
+ *     decimal places than SQLite keeps.</li>
  * <li>Stored tasks when the plan is generated: X1 none; X2 tasks that
  *     already cover the coursework; X3 tasks that cover part of it; X4
  *     tasks in another course of the same learner; X5 tasks of a
@@ -59,10 +57,10 @@ import com.perihelionApi.ApiTestSupport;
  * <li>Fit: F1 everything fits; F2 some hours do not.</li>
  * </ul>
  *
- * <p>Persistent data and multiple clients: every test reads back what an
- * earlier request stored, through this endpoint or the work plan and task
- * endpoints. {@link #keepsLearnersApart} interleaves the calls of two
- * learners, and {@link #countsTheLearnersOtherCourses} uses one learner
+ * <p>Persistent data and multiple clients: the tests read back what
+ * earlier requests stored, through this endpoint and the work plan and
+ * task endpoints. {@link #keepsLearnersApart} interleaves two learners in
+ * one course, and {@link #countsTheLearnersOtherCourses} uses one learner
  * in two courses.
  */
 @DisplayName("POST /api/enrollments/{enrollmentId}/work-plan")
@@ -128,9 +126,9 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("I1, B1, D1, S1, X1, F1: a 5-hour essay due Thursday and "
-            + "8 hours of exam prep due Sunday are balanced over the week, "
-            + "stored, and readable through the work plan and task endpoints")
+    @DisplayName("I1, B1, D1, S1, X1, F1: an essay and exam prep are "
+            + "balanced over the week, stored, and readable through the "
+            + "work plan and task endpoints")
     void generatesBalancedPlanAndStoresIt() throws Exception {
         long course = createCourse();
         long enrollment = createEnrollment(course);
@@ -259,9 +257,8 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("X5: two learners in the same course get the same plan "
-            + "independently; one learner's tasks neither fill the other's "
-            + "days nor count as the other's planned effort")
+    @DisplayName("X5: two learners in the same course get the same plan; "
+            + "neither one's tasks affect the other's")
     void keepsLearnersApart() throws Exception {
         long course = createCourse();
         long first = createEnrollment(course, UUID.randomUUID());
@@ -306,9 +303,8 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("E2: effort finer than the database keeps exactly is "
-            + "planned to hundredths of an hour, stored as returned, and "
-            + "generating again adds nothing")
+    @DisplayName("E2: high-precision effort is planned in hundredths of an "
+            + "hour, and generating again adds nothing")
     void plansToHundredthsAndStaysStable() throws Exception {
         long course = createCourse();
         long enrollment = createEnrollment(course);
@@ -340,7 +336,7 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
 
     @Test
     @DisplayName("B8 the shortest range, two days: work goes on the first "
-            + "day only, because the day of the deadline is never used")
+            + "day only")
     void plansShortestRange() throws Exception {
         long course = createCourse();
         long enrollment = createEnrollment(course);
@@ -379,9 +375,8 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("I1, B1, X1: a generated task is an ordinary task: it can "
-            + "be replaced through PUT /api/tasks/{id} and blocks deleting "
-            + "its plan")
+    @DisplayName("I1, B1, X1: a generated task can be replaced through PUT "
+            + "/api/tasks/{id} and blocks deleting its plan")
     void generatedTasksFollowTaskRules() throws Exception {
         long course = createCourse();
         long enrollment = createEnrollment(course);
@@ -413,8 +408,7 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
 
     @ParameterizedTest(name = "enrollment id {0}")
     @ValueSource(longs = {0, -1})
-    @DisplayName("I4 zero and negative ids: 404, like any unknown "
-            + "enrollment")
+    @DisplayName("I4 zero and negative ids: 404")
     void rejectsIdsBelowTheFirst(final long id) throws Exception {
         generate(id, WEEK).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message")

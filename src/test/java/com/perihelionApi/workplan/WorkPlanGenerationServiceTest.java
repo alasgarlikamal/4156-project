@@ -66,21 +66,19 @@ import com.perihelionApi.task.TaskResponse;
  *     S3 zero estimated effort.</li>
  * <li>Hours already planned for the coursework by existing tasks: P1 none;
  *     P2 less than the effort; P3 exactly the effort; P4 more than it;
- *     P5 short of the effort by less than half a hundredth of an hour,
- *     which counts as covered; P6 short by just more than that, which is
- *     planned as 0.01 hours.</li>
+ *     P5 short by under 0.005 hours (counts as covered); P6 short by just
+ *     over 0.005 hours (planned as 0.01).</li>
  * <li>Precision of the estimated effort: R1 hundredths of an hour or
  *     coarser; R2 finer, which is rounded to hundredths.</li>
  * <li>Existing load on a day: L1 none; L2 from this enrollment's tasks;
- *     L3 from another enrollment of the same learner; L4 tasks of another
- *     learner, which must not be read at all.</li>
+ *     L3 from another enrollment of the same learner; L4 another
+ *     learner's tasks (never read).</li>
  * <li>Tasks produced for one coursework: T1 none; T2 one; T3 several;
  *     T4 several with a 255-character title, the column limit.</li>
- * <li>Coursework title against the room left by the part suffix, 241
- *     characters when there are three parts: N1 shorter; N2 exactly 241
- *     (kept whole); N3 242 (one character cut); N4 a two-unit character
- *     such as an emoji across the cut (dropped whole); N5 a space just
- *     before the cut (removed).</li>
+ * <li>Coursework title against the 241 characters left by a three-part
+ *     suffix: N1 shorter; N2 exactly 241 (kept whole); N3 242 (one
+ *     character cut); N4 an emoji across the cut (dropped whole); N5 a
+ *     space before the cut (removed).</li>
  * <li>Fit: F1 everything fits; F2 some hours do not.</li>
  * </ul>
  */
@@ -220,9 +218,8 @@ class WorkPlanGenerationServiceTest {
         "2026-11-03T00:00:00Z, 2026-11-02=3, 1",
         "2026-11-08T23:59:59Z, 2026-11-02=2 2026-11-03=2, ''",
         "2026-11-09T00:00:00Z, '', ''"})
-    @DisplayName("D1 to D5: only deadlines whose UTC date is inside the "
-            + "range are planned, on the days before that date, so a "
-            + "deadline on the first day has no day left to work on")
+    @DisplayName("D1 to D5: a deadline is planned only when its UTC date "
+            + "is in the range, on the days before it")
     void deadlineBoundaries(final String deadline, final String tasks,
             final String unscheduledHours) {
         givenCoursework(coursework(3L, "Essay", deadline, "4"));
@@ -261,9 +258,8 @@ class WorkPlanGenerationServiceTest {
 
     @ParameterizedTest(name = "{0} of 5 hours already planned: {1}")
     @CsvSource({"3, 2", "5, ''", "6, ''", "4.996, ''", "4.994, 0.01"})
-    @DisplayName("P2 partly planned: only the rest is planned; P3 exactly "
-            + "and P4 over-planned: nothing is added; P5 within half a "
-            + "hundredth: nothing is added; P6 just beyond it: 0.01 hours")
+    @DisplayName("P2 partly planned: the rest is planned; P3, P4 and P5 "
+            + "covered: nothing is added; P6: 0.01 hours")
     void existingTasksCountAsPlannedEffort(final String planned,
             final String expectedHours) {
         Coursework essay = coursework(3L, "Essay",
@@ -314,8 +310,7 @@ class WorkPlanGenerationServiceTest {
     }
 
     @Test
-    @DisplayName("L4 tasks of another learner are never read, so they "
-            + "cannot fill this learner's days")
+    @DisplayName("L4 another learner's tasks are never read")
     void otherLearnersTasksAreNotRead() {
         Enrollment stranger = enrollment(2L, course);
         stranger.setLearnerRef("11111111-2222-3333-4444-555555555555");
@@ -344,8 +339,7 @@ class WorkPlanGenerationServiceTest {
     }
 
     @Test
-    @DisplayName("R2 existing load finer than hundredths is rounded before "
-            + "it is counted against the day")
+    @DisplayName("R2 existing load is rounded to hundredths")
     void loadIsCountedInHundredths() {
         Coursework later = coursework(4L, "Project",
                 "2026-12-01T12:00:00Z", "9");

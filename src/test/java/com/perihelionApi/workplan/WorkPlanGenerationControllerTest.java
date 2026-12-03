@@ -38,15 +38,13 @@ import com.perihelionApi.task.TaskResponse;
 /**
  * Unit tests for {@link WorkPlanGenerationController} and the validation on
  * {@link WorkPlanGenerationRequest}. The service is a Mockito double that
- * returns one fixed response, set up in {@link #setUp}, so these tests see
- * only request binding, validation, status codes and the JSON shape.
+ * returns one fixed response, set up in {@link #setUp}.
  *
  * <p>Equivalence partitions, by input. Each test names the ones it covers.
  * <ul>
  * <li>Path enrollmentId: I1 a number (valid); I2 not a number (invalid);
  *     I3 a number the service does not know (invalid); I4 one above the
- *     largest id that can be held (invalid). Ids of zero and below are
- *     numbers, so they reach the service; they are covered in
+ *     largest id (invalid). Zero and negative ids are covered in
  *     {@link WorkPlanGenerationApiTest}.</li>
  * <li>Body: B1 complete JSON (valid); B2 a required field missing
  *     (invalid, once per field); B3 not JSON (invalid); B4 a date that is
@@ -61,8 +59,7 @@ import com.perihelionApi.task.TaskResponse;
  *     (invalid).</li>
  * <li>availableHoursPerDay decimal places: P1 none (valid); P2 two, the
  *     most allowed (valid); P3 three, just above (invalid); P4 an extreme
- *     exponent, which has to be refused before any arithmetic is done
- *     with it (invalid).</li>
+ *     exponent such as 1e-999999999 (invalid).</li>
  * </ul>
  */
 @WebMvcTest(WorkPlanGenerationController.class)
@@ -264,8 +261,7 @@ class WorkPlanGenerationControllerTest {
 
     @ParameterizedTest(name = "{0} hours per day")
     @ValueSource(strings = {"2.255", "0.001", "1e-3", "1e-999999999"})
-    @DisplayName("P3 three decimal places and P4 an extreme exponent: 400, "
-            + "and the value never reaches the service")
+    @DisplayName("P3 three decimal places and P4 an extreme exponent: 400")
     void rejectsMoreThanTwoDecimalPlaces(final String hours)
             throws Exception {
         send(URL, body("2026-11-02", "2026-11-08", hours))

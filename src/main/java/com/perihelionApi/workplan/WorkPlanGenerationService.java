@@ -45,9 +45,9 @@ public class WorkPlanGenerationService {
     private static final int MAX_TITLE_LENGTH = 255;
 
     /**
-     * Decimal places hours are planned to. Two-decimal values read back
-     * from SQLite unchanged, so a repeated run sees exactly the hours the
-     * previous run stored, and the scheduler's arithmetic stays small.
+     * Decimal places hours are planned to. Values this coarse read back
+     * from SQLite unchanged, so a repeated run sees exactly what the
+     * previous run stored.
      */
     private static final int HOURS_SCALE = 2;
 
@@ -160,13 +160,7 @@ public class WorkPlanGenerationService {
                 tasks, unscheduled);
     }
 
-    /**
-     * Returns every task of the enrollment's learner, across all of that
-     * learner's enrollments, since they all draw on the same person's time.
-     *
-     * @param enrollment the enrollment being planned for
-     * @return the learner's tasks, including this enrollment's own
-     */
+    // Tasks of all the learner's enrollments: they share one person's time.
     private List<Task> learnerTasks(final Enrollment enrollment) {
         return enrollmentRepository
                 .findByLearnerRefOrderByIdAsc(enrollment.getLearnerRef())
@@ -176,12 +170,6 @@ public class WorkPlanGenerationService {
                 .toList();
     }
 
-    /**
-     * Totals the hours of the given tasks per day, rounded to hundredths.
-     *
-     * @param tasks the learner's existing tasks
-     * @return the hours already planned, by target date
-     */
     private static Map<LocalDate, BigDecimal> loadByDay(
             final List<Task> tasks) {
         Map<LocalDate, BigDecimal> load = tasks.stream()
@@ -192,14 +180,7 @@ public class WorkPlanGenerationService {
         return load;
     }
 
-    /**
-     * Rounds hours to hundredths, halves away from zero, and drops
-     * trailing zeros, so that hours are written the same way whatever
-     * they were calculated from: 1, not 1.00.
-     *
-     * @param hours the hours to round
-     * @return the rounded hours
-     */
+    // Trailing zeros are dropped so that 1.00 is stored and returned as 1.
     private static BigDecimal toHundredths(final BigDecimal hours) {
         BigDecimal rounded = hours
                 .setScale(HOURS_SCALE, RoundingMode.HALF_UP)
@@ -207,13 +188,6 @@ public class WorkPlanGenerationService {
         return rounded.scale() < 0 ? rounded.setScale(0) : rounded;
     }
 
-    /**
-     * Stores the work plan the generated tasks will belong to.
-     *
-     * @param enrollment the enrollment being planned for
-     * @param request    the range and daily hours
-     * @return the stored work plan
-     */
     private WorkPlan saveWorkPlan(final Enrollment enrollment,
             final WorkPlanGenerationRequest request) {
         WorkPlan workPlan = new WorkPlan();
@@ -225,15 +199,7 @@ public class WorkPlanGenerationService {
         return workPlanRepository.save(workPlan);
     }
 
-    /**
-     * Stores one task per allocation, in date order, so that task ids
-     * follow the same order the task list endpoint uses.
-     *
-     * @param workPlan       the stored plan the tasks belong to
-     * @param allocations    the scheduled work, ordered by date
-     * @param courseworkById the planned coursework, by id
-     * @return the stored tasks, in the order they were saved
-     */
+    // Saved in date order, so task ids follow the order the task list uses.
     private List<TaskResponse> saveTasks(final WorkPlan workPlan,
             final List<Allocation> allocations,
             final Map<Long, Coursework> courseworkById) {
@@ -260,18 +226,9 @@ public class WorkPlanGenerationService {
         return responses;
     }
 
-    /**
-     * Names a task after its coursework. Coursework split over several days
-     * gets a "(part i of n)" suffix, and the coursework title is shortened
-     * when needed so that the result still fits the task title column. The
-     * cut never splits a character outside the basic plane, such as an
-     * emoji, and never leaves a space before the suffix.
-     *
-     * @param courseworkTitle the coursework title
-     * @param part            the position of this task, starting at 1
-     * @param parts           the number of tasks for the coursework
-     * @return the task title, at most 255 characters long
-     */
+    // Coursework split over several days gets a "(part i of n)" suffix. A
+    // long title is cut to fit the column, without splitting a surrogate
+    // pair or leaving a space before the suffix.
     private static String taskTitle(final String courseworkTitle,
             final int part, final long parts) {
         if (parts == 1) {

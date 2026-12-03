@@ -224,60 +224,39 @@ combine with AND. Results are ordered by target date, then ID.
 
 ### Work plan generation
 
-`POST /api/enrollments/{enrollmentId}/work-plan` builds a work plan for one
-enrollment from its course's coursework and stores the plan together with its
-tasks. Body:
+`POST /api/enrollments/{enrollmentId}/work-plan` plans the enrollment's
+coursework and stores a work plan with its tasks. Body:
 
 ```json
 {"rangeStart":"2026-11-02","rangeEnd":"2026-11-08","availableHoursPerDay":3}
 ```
 
-All fields are required. `rangeStart` must be strictly earlier than
-`rangeEnd`, the range may cover at most 366 days counting both ends, and
-`availableHoursPerDay` is from 0 through 24, written with at most two
-decimal places (`2.25` is accepted; `2.255` and `1e-3` are not).
+All fields are required. `rangeStart` must be strictly earlier than `rangeEnd`,
+and the range may cover at most 366 days. `availableHoursPerDay` is from 0
+through 24 with at most two decimal places.
 
-Coursework is planned when all of these hold:
+A coursework item of the enrollment's course is planned when its deadline's UTC
+date is inside the range (inclusive), the enrollment has not submitted it, and
+existing tasks do not already cover its `estimatedEffortHours`. Only the
+uncovered hours are planned, rounded to two decimal places, so a repeated call
+adds only what is missing. Stored tasks are never changed or deleted.
 
-- it belongs to the enrollment's course;
-- its deadline, taken as a UTC date, is inside the range, both ends included;
-- the enrollment has no submission for it;
-- its `estimatedEffortHours` is more than the hours of the tasks that already
-  exist for it.
+Scheduling rules:
 
-Only the hours not yet covered by existing tasks are planned. Calling the
-endpoint again therefore adds only what is still missing, and it never
-changes or deletes stored tasks. Hours are planned in hundredths of an hour:
-the hours still missing, and the hours already on a day, are rounded to two
-decimal places first, so coursework that is within 0.005 hours of covered
-counts as covered. The range selects deadlines, not today's
-date: to plan for a deadline, include its day in the range.
+- Items are planned in order of deadline UTC date, then ID.
+- Work goes on days from `rangeStart` to the day before the deadline date. The
+  deadline day is not used, so no work is placed on `rangeEnd`.
+- Hours are placed in sessions of at most 2 hours, each on the day with the
+  fewest planned hours that is still under `availableHoursPerDay`. The earliest
+  day wins a tie.
+- A day's planned hours include the existing tasks of the same `learnerRef` in
+  every course.
+- One task is stored per item per day. An item split over several days gets
+  the titles `<title> (part i of n)`, numbered per call and shortened to fit
+  255 characters. Otherwise the task takes the item's title.
 
-The hours are scheduled by these rules:
-
-- Coursework is handled in order of its deadline's UTC date, then by ID. The
-  time of day does not matter: of two items due on the same date, the lower
-  ID is planned first.
-- Work is placed on days from `rangeStart` up to the day before the
-  deadline's UTC date. The deadline day itself is not used. Since every
-  planned deadline is on or before `rangeEnd`, no work is ever placed on
-  `rangeEnd`: a Monday-to-Sunday range plans work on Monday to Saturday, and
-  a two-day range plans work on its first day only.
-- Hours are placed in sessions of at most 2 hours. Each session goes on the
-  day with the fewest planned hours that is still under
-  `availableHoursPerDay`; the earliest such day wins a tie.
-- A day's planned hours include the existing tasks of the same learner
-  (`learnerRef`) in every course, not only this enrollment's.
-- Sessions for the same coursework on the same day become one task. When a
-  coursework is split over several days its tasks are titled
-  `<coursework title> (part i of n)`; otherwise the task takes the coursework
-  title. Parts are numbered within one call. A later call that tops up the
-  same coursework numbers its own tasks from 1 again and does not rename
-  stored tasks. A coursework title too long for the suffix is shortened so
-  that the task title stays within 255 characters.
-
-Response, 201, for a course with a 5-hour essay due Thursday 2026-11-05 and
-15 hours of exam preparation due Sunday 2026-11-08:
+Response, 201, for a 5-hour essay due Thursday 2026-11-05 and 15 hours of exam
+preparation due Sunday 2026-11-08, showing the first two of nine tasks:
 
 ```json
 {
@@ -292,19 +271,17 @@ Response, 201, for a course with a 5-hour essay due Thursday 2026-11-05 and
 }
 ```
 
-The example shows the first two of nine tasks. Monday to Saturday hold 18
-hours, the essay takes 5 of them, and 13 of the 15 exam hours fill the rest.
-`workPlan` has the work plan fields and each entry of `tasks` has the task
-fields described above; tasks are ordered by target date, then ID. `unscheduled` lists coursework whose
-hours did not all fit before its deadline, with the hours left over, and is
-`[]` when everything fits. A work plan is stored even when no task results.
-The stored plan and tasks are ordinary records: read, replace, and delete
-them through `/workplans` and `/tasks`.
+Monday to Saturday hold 18 hours: 5 for the essay and 13 of the exam's 15.
+`workPlan` and `tasks` use the work plan and task fields above, with tasks
+ordered by target date, then ID. `unscheduled` lists items whose hours did not
+all fit before their deadline, with the hours left over, and is `[]` when
+everything fits. A work plan is stored even when it has no tasks. The plan and
+tasks are ordinary records and can be read, replaced, and deleted through
+`/workplans` and `/tasks`.
 
-Errors: 400 for an invalid body or an `enrollmentId` that is not a whole
-number, and 404 `Enrollment not found` for any other `enrollmentId` without
-an enrollment, including 0 and negative numbers. Nothing is stored when the
-call fails.
+An invalid body or a non-numeric `enrollmentId` returns 400. An unknown
+`enrollmentId`, including 0 or a negative number, returns 404. Nothing is
+stored on an error.
 
 ### Error and HTTP status reference
 
@@ -381,11 +358,10 @@ that assigns ID 1 to each resource.
    task_id=1
    ```
 
-5. Generate the rest of the plan. The range includes the coursework's deadline
-   day, 2026-11-01. The 2 hours of the task from step 4 already count as
-   planned, so only the remaining 2.5 hours are scheduled, on the least-loaded
-   days before the deadline. Expect 201 with a new work plan and two tasks:
-   2 hours on 2026-10-26 and 0.5 hours on 2026-10-27.
+5. Generate tasks for the hours not yet planned. The range has to include the
+   deadline date, 2026-11-01. The task from step 4 covers 2 of the 4.5 hours,
+   so expect 201 with a new work plan and two tasks: 2 hours on 2026-10-26 and
+   0.5 hours on 2026-10-27.
 
    ```bash
    curl -i -X POST "http://localhost:8080/api/enrollments/$enrollment_id/work-plan" \
@@ -419,8 +395,7 @@ that assigns ID 1 to each resource.
    ```
 
 9. Clean up in dependency order. Expect 204 for each deletion. A subsequent GET
-   for a deleted record returns 404. Tasks 2 and 3 are the ones generated in
-   step 5.
+   for a deleted record returns 404. Tasks 2 and 3 were generated in step 5.
 
    ```bash
    curl -i -X DELETE "http://localhost:8080/api/submissions/$submission_id"
@@ -436,9 +411,9 @@ that assigns ID 1 to each resource.
 
 Create a course before its coursework and enrollments. Create an enrollment
 before its submissions and work plans, and create both the work plan and the
-coursework before a task. Create coursework before generating a work plan,
-because generation plans only coursework that already exists. Delete
-dependents first. There is no cascading delete.
+coursework before a task. Create coursework before generating a work plan;
+generation plans only existing coursework. Delete dependents first. There is no
+cascading delete.
 
 ### Invalid usage examples
 

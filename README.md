@@ -57,52 +57,12 @@ fields, validation, status codes, call order, and valid/invalid usage scenarios.
 Each resource supports POST and GET on its base path, and GET, PUT, and DELETE
 on `/{id}`. Course sessions support PUT and DELETE on `/{sessionId}`, and
 `GET /api/courses/{courseId}/calendar.ics` exports them as calendar events.
-`POST /api/enrollments/{enrollmentId}/work-plan` generates a work plan: it
-splits the enrollment's coursework into tasks and spreads them over the days
-before each deadline.
+`POST /api/enrollments/{enrollmentId}/work-plan` generates a work plan by
+splitting the enrollment's coursework into tasks spread over the days before
+each deadline.
 Create a course before its coursework and enrollments, then a work
 plan before its tasks. Delete dependent records first; there are no cascading
 deletes. Field rules, ordering, and 409 cases are in the API reference.
-
-## Changes from the proposal
-
-### Generate Work Plan
-
-The operation is implemented as proposed: it takes an enrollment, a date range,
-and the hours available per day, splits coursework into smaller tasks, places
-them before their deadlines, stores them, and returns the plan with its tasks.
-Where the proposal left a choice open, or we changed a detail, this is what
-the service does and why:
-
-- **Path.** `POST /api/enrollments/{enrollmentId}/work-plan` is the proposed
-  path under the `/api` prefix that every endpoint of the service uses.
-- **"Upcoming coursework" is selected by the requested range, not by today's
-  date.** Coursework is planned when its deadline date is inside the range.
-  The result then depends only on the request and the stored data, so the same
-  call gives the same plan whenever it is made and the behavior can be tested
-  exactly. A client that wants "from today" sends today as `rangeStart`.
-- **Deadlines are compared as UTC dates, and the deadline day is not a work
-  day.** The service stores deadlines as instants and has no time zone per
-  learner. A deadline can fall early on its day, so work placed on that day
-  could land after it.
-- **"Smaller preparation tasks" are daily sessions of at most two hours**,
-  titled `<coursework> (part i of n)`, for exams and assignments alike.
-  Coursework records hold a title, kind, deadline, and effort estimate but no
-  description of the work, so the service cannot name topic-level subtasks.
-- **"Existing tasks" and "workload levels" are both used.** Each session goes
-  on the day with the fewest planned hours, counting the learner's stored
-  tasks in all of their courses. Hours of stored tasks also count as effort
-  already planned for their coursework, so calling the operation again adds
-  only what is missing instead of duplicating tasks.
-- **Hours that do not fit before a deadline are reported, not rejected.** The
-  response is still 201, with the tasks that fit and an `unscheduled` list of
-  the hours left over. A partial plan is useful, and the client learns exactly
-  what is missing.
-- **Limits.** A range covers at most 366 days and `availableHoursPerDay` has
-  at most two decimal places. Both keep the work of one request bounded.
-
-The rules are specified in full in the
-[API reference](docs/api.md#work-plan-generation).
 
 ## Tests and code quality
 

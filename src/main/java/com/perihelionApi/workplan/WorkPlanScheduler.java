@@ -20,9 +20,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Coursework is handled in deadline order. Its hours are placed in
  * sessions of at most {@link #SESSION_HOURS}, each on the least-loaded day
- * before the deadline that still has free hours, so the daily load stays
- * balanced. Hours that do not fit are reported instead of being placed
- * after the deadline. The scheduler holds no state and reads no data.
+ * before the deadline that still has free hours. Hours that do not fit are
+ * reported.
  */
 @Component
 public class WorkPlanScheduler {
@@ -121,16 +120,8 @@ public class WorkPlanScheduler {
                 Collections.unmodifiableMap(unscheduled));
     }
 
-    /**
-     * Returns the index of the last day an item may be worked on: the day
-     * before its deadline, or the end of the range if that comes first.
-     * The result is -1 when no day in the range is early enough.
-     *
-     * @param item       the coursework effort being placed
-     * @param rangeStart the first day of the range, which has index 0
-     * @param dayCount   the number of days in the range
-     * @return the index of the last usable day, or -1 if there is none
-     */
+    // Index of the last day the item may be worked on: the day before its
+    // deadline, capped at the end of the range, or -1 if there is none.
     private static int lastWorkDay(final WorkItem item,
             final LocalDate rangeStart, final int dayCount) {
         long dayBeforeDeadline = ChronoUnit.DAYS.between(rangeStart,
@@ -138,19 +129,9 @@ public class WorkPlanScheduler {
         return (int) Math.max(-1L, Math.min(dayCount - 1L, dayBeforeDeadline));
     }
 
-    /**
-     * Places one item session by session and returns the hours left over.
-     * Every step finishes the item, fills a day, or places a whole
-     * session, so the loop is bounded by the capacity of the range.
-     *
-     * @param item        the coursework effort being placed
-     * @param lastDay     the index of the last usable day, or -1
-     * @param hoursPerDay the most hours a day may hold
-     * @param load        hours planned per day so far; updated in place
-     * @param planned     hours of this item per day, null where none;
-     *                    updated in place
-     * @return the hours that did not fit, zero or negative if all fit
-     */
+    // Returns the hours that did not fit. Every step finishes the item,
+    // fills a day, or places a whole session, so the loop is bounded by
+    // the capacity of the range.
     private static BigDecimal place(final WorkItem item, final int lastDay,
             final BigDecimal hoursPerDay, final BigDecimal[] load,
             final BigDecimal[] planned) {
@@ -170,15 +151,8 @@ public class WorkPlanScheduler {
         return remaining;
     }
 
-    /**
-     * Returns the index of the day with the least load that still has free
-     * hours, preferring the earliest such day, or -1 if every day is full.
-     *
-     * @param load        hours planned per day so far
-     * @param lastDay     the index of the last usable day, or -1
-     * @param hoursPerDay the most hours a day may hold
-     * @return the index of the chosen day, or -1 if no day has free hours
-     */
+    // Index of the earliest day with the least load that still has free
+    // hours, or -1 if every usable day is full.
     private static int leastLoadedDay(final BigDecimal[] load,
             final int lastDay, final BigDecimal hoursPerDay) {
         int best = -1;

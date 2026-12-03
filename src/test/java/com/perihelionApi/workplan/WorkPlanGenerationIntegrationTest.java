@@ -43,49 +43,26 @@ import jakarta.persistence.EntityManager;
 /**
  * Integration tests for work plan generation with nothing mocked.
  *
- * <p>Internal integration: {@link WorkPlanGenerationService} working with
- * the real {@link WorkPlanScheduler} and the real enrollment, coursework,
- * submission, task and work plan repositories. The fixture is created, and
- * the results are read back, through the services a client would reach:
- * {@link CourseService}, {@link EnrollmentService},
- * {@link CourseworkService}, {@link SubmissionService},
- * {@link WorkPlanService} and {@link TaskService}.
+ * <p>Internal integration: {@link WorkPlanGenerationService} with the real
+ * {@link WorkPlanScheduler} and repositories. Fixtures are created, and
+ * results read back, through the course, enrollment, coursework,
+ * submission, work plan and task services.
  *
  * <p>External integration: the SQLite database, through Spring Data JPA
  * and Hibernate. The persistence context is flushed and cleared before
- * every generation and before every read, so the coursework, submissions
- * and tasks the generation works on, and the values the tests check, come
- * from the database rather than from objects still held in memory.
+ * each generation and each read, so values are read from the database.
  *
- * <p>Reuse of the unit tests. Each test re-runs a scenario of
- * {@link WorkPlanGenerationServiceTest}, with the same inputs and expected
- * results, after replacing that class's five Mockito repository doubles
- * with the real repositories and database. A test keeps the name of the
- * unit test it re-runs, except where noted:
- * <ul>
- * <li>{@code savesPlanAndLinkedTasks}, extended here to check that the
- *     existing delete rules protect the stored plan and tasks.</li>
- * <li>{@code deadlineBoundaries}, with the same five deadlines. Here it
- *     also shows that a deadline written to SQLite and read back still
- *     falls on the same UTC date.</li>
- * <li>{@code submittedAndZeroEffortAreSkipped}, with a real
- *     submission.</li>
- * <li>{@code existingTasksCountAsPlannedEffort}, the partly planned
- *     case, with a task created through the task service.</li>
- * <li>{@code otherEnrollmentTasksCountAsLoad}, where the other
- *     enrollment's task is itself a stored generated task.</li>
- * <li>{@code otherLearnersTasksAreNotRead}, with two learners in one
- *     course.</li>
- * <li>{@code effortIsPlannedToHundredths}, extended with a repeat run,
- *     which only a real database can show to be stable.</li>
- * <li>{@code reportsUnscheduledHours}.</li>
- * <li>{@code unknownEnrollment}.</li>
- * </ul>
+ * <p>Reuse: each test re-runs the {@link WorkPlanGenerationServiceTest}
+ * test of the same name, with the same inputs and expected results, after
+ * replacing its repository doubles with the real repositories. Three add
+ * a check that needs a real database: {@code savesPlanAndLinkedTasks}
+ * (the existing delete rules), {@code deadlineBoundaries} (deadlines read
+ * back from SQLite) and {@code effortIsPlannedToHundredths} (a repeat
+ * run).
  *
- * <p>Those tests run inside a test transaction that is rolled back.
+ * <p>Those tests run in a test transaction that is rolled back.
  * {@link #committedPlanIsReadByLaterTransactions} runs without one, so the
- * transaction of the generation service itself commits, and it deletes its
- * rows afterwards.
+ * service's own transaction commits, and deletes its rows afterwards.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -178,9 +155,8 @@ class WorkPlanGenerationIntegrationTest {
     }
 
     @Test
-    @DisplayName("savesPlanAndLinkedTasks: the generated plan and tasks are "
-            + "stored in SQLite and obey the existing work plan, task and "
-            + "coursework rules")
+    @DisplayName("savesPlanAndLinkedTasks: the plan and tasks are stored "
+            + "and protected by the existing delete rules")
     void savesPlanAndLinkedTasks() {
         Long courseId = course("Software Engineering");
         Long enrollmentId = enroll(courseId, UUID.randomUUID());
@@ -226,8 +202,7 @@ class WorkPlanGenerationIntegrationTest {
         "2026-11-08T23:59:59Z, 2026-11-02=2 2026-11-03=2, ''",
         "2026-11-09T00:00:00Z, '', ''"})
     @DisplayName("deadlineBoundaries: a deadline read back from SQLite is "
-            + "planned by its UTC date, to the second on either side of "
-            + "midnight")
+            + "planned by its UTC date")
     void deadlineBoundaries(final String deadline, final String tasks,
             final String unscheduledHours) {
         Long courseId = course("Deadlines");
@@ -263,9 +238,8 @@ class WorkPlanGenerationIntegrationTest {
     }
 
     @Test
-    @DisplayName("existingTasksCountAsPlannedEffort: a task stored through "
-            + "the task service covers its hours, so only the rest is "
-            + "planned")
+    @DisplayName("existingTasksCountAsPlannedEffort: a stored task covers "
+            + "its hours, so only the rest is planned")
     void existingTasksCountAsPlannedEffort() {
         Long courseId = course("Top up");
         Long enrollmentId = enroll(courseId, UUID.randomUUID());
@@ -286,9 +260,9 @@ class WorkPlanGenerationIntegrationTest {
     }
 
     @Test
-    @DisplayName("otherEnrollmentTasksCountAsLoad: stored tasks are read "
-            + "back on the next run, so the same learner's other course is "
-            + "planned around them and a repeat run adds nothing")
+    @DisplayName("otherEnrollmentTasksCountAsLoad: the learner's other "
+            + "course is planned around stored tasks, and a repeat run adds "
+            + "nothing")
     void otherEnrollmentTasksCountAsLoad() {
         UUID learner = UUID.randomUUID();
         Long firstCourse = course("Algorithms");
@@ -314,8 +288,7 @@ class WorkPlanGenerationIntegrationTest {
 
     @Test
     @DisplayName("otherLearnersTasksAreNotRead: a second learner in the "
-            + "same course gets the same days, and the first learner's "
-            + "stored tasks do not count as the second's planned effort")
+            + "same course gets the same plan")
     void otherLearnersTasksAreNotRead() {
         Long courseId = course("Shared course");
         Long first = enroll(courseId, UUID.randomUUID());
@@ -333,9 +306,8 @@ class WorkPlanGenerationIntegrationTest {
     }
 
     @Test
-    @DisplayName("effortIsPlannedToHundredths: effort finer than SQLite "
-            + "keeps exactly is stored as whole hundredths, and a repeat "
-            + "run reads them back and adds nothing")
+    @DisplayName("effortIsPlannedToHundredths: high-precision effort is "
+            + "stored in hundredths, and a repeat run adds nothing")
     void effortIsPlannedToHundredths() {
         Long courseId = course("Precision");
         Long enrollmentId = enroll(courseId, UUID.randomUUID());
@@ -389,9 +361,9 @@ class WorkPlanGenerationIntegrationTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("The generation service commits its own transaction: the "
-            + "plan and tasks are read by later transactions, and the next "
-            + "run sees them")
+    @DisplayName("The service's own transaction commits: later "
+            + "transactions read the plan and tasks, and the next run sees "
+            + "them")
     void committedPlanIsReadByLaterTransactions() {
         Long courseId = course("Committed");
         Long enrollmentId = enroll(courseId, UUID.randomUUID());
