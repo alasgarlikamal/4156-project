@@ -25,11 +25,13 @@ resource-specific errors follow the table.
 | POST | `/courses` | Course body | 201, course object | 400 invalid body |
 | GET | `/courses` | Optional `title`, `code` | 200, course array | — |
 | GET | `/courses/{id}` | Course ID | 200, course object | 404 missing course |
+| GET | `/courses/{id}/grade-summary` | Required `from`, `to` | 200, course grade summary | 400 invalid dates; 404 missing course |
 | PUT | `/courses/{id}` | Course ID and course body | 200, updated course | 400 invalid body; 404 missing course |
 | DELETE | `/courses/{id}` | Course ID | 204, empty body | 404 missing course; 409 dependent records |
 | POST | `/enrollments` | Enrollment body | 201, enrollment object | 400 invalid body; 404 missing course; 409 duplicate pair |
 | GET | `/enrollments` | Optional `courseId`, `learnerRef` | 200, enrollment array | 400 invalid parameters |
 | GET | `/enrollments/{id}` | Enrollment ID | 200, enrollment object | 404 missing enrollment |
+| GET | `/enrollments/{id}/grade-summary` | Required `from`, `to` | 200, enrollment grade summary | 400 invalid dates; 404 missing enrollment |
 | GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 invalid or reversed dates; 404 missing enrollment |
 | PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair |
 | DELETE | `/enrollments/{id}` | Enrollment ID | 204, empty body | 404 missing enrollment; 409 dependent submissions or work plans |
@@ -42,6 +44,7 @@ resource-specific errors follow the table.
 | GET | `/submissions` | Optional `enrollmentId`, `courseworkId` | 200, submission array | 400 invalid parameters |
 | GET | `/submissions/{id}` | Submission ID | 200, submission object | 404 missing submission |
 | PUT | `/submissions/{id}` | Submission ID and submission body | 200, updated submission | 400 invalid body; 404 missing submission, enrollment, or coursework; 409 wrong course or duplicate pair |
+| PUT | `/submissions/{id}/grade` | Grade body | 200, updated submission | 400 invalid grade; 404 missing submission |
 | DELETE | `/submissions/{id}` | Submission ID | 204, empty body | 404 missing submission |
 | POST | `/workplans` | Work plan body | 201, work plan object | 400 invalid body; 404 missing enrollment |
 | GET | `/workplans` | Optional `enrollmentId` | 200, work plan array | 400 invalid parameters |
@@ -132,9 +135,69 @@ POST/PUT body:
 records. The coursework must belong to the enrollment's course, and each
 enrollment can submit a given coursework only once. `submittedAt` is optional:
 POST defaults it to the current time; PUT preserves the existing time when it
-is omitted or null. Responses contain `id`, `enrollmentId`, `courseworkId`, and
-`submittedAt`. Optional list filters are combined with AND; results are ordered
-by ID. Recording a submission does not calculate a grade.
+is omitted or null. Responses contain `id`, `enrollmentId`, `courseworkId`,
+`submittedAt`, and `grade`. Optional list filters are combined with AND; results
+are ordered by ID. New submissions are ungraded (`grade` is null).
+
+To record or replace a grade, send `PUT /api/submissions/{id}/grade`:
+
+```json
+{"grade":95.5}
+```
+
+The grade must be a non-null percentage from 0 to 100 inclusive. The response
+is the updated submission (200). Invalid grades return 400 and missing
+submissions return 404. Repeated requests replace the same grade rather than
+creating another record. Grades are exposed in submission GET responses.
+Changing the enrollment or coursework clears the grade; changing only the
+submission timestamp preserves it. No automatic grading is performed.
+
+For an existing SQLite database, Hibernate's configured schema update adds
+new columns. If necessary, stop the application, back up the database, inspect
+`PRAGMA table_info(submission);` and, only if `grade` is absent, run
+`ALTER TABLE submission ADD COLUMN grade REAL CHECK (grade BETWEEN 0 AND 100);`.
+
+### Grade summaries
+
+Both summary routes require `from` and `to` in `YYYY-MM-DD` format.
+The range includes both dates and uses the coursework deadline in UTC.
+Missing, malformed, or reversed dates return 400. An unknown enrollment
+or course returns 404.
+
+`GET /api/enrollments/1/grade-summary?from=2026-11-01&to=2026-11-30`
+returns the arithmetic mean of the enrollment's eligible grades, with one vote
+per graded coursework item. A recorded zero counts. Ungraded submissions are
+excluded. History is sorted by deadline, then by coursework ID. It shows the
+current recorded grade, so an edit appears in the same due-date period.
+
+```json
+{
+  "enrollmentId": 1,
+  "from": "2026-11-01",
+  "to": "2026-11-30",
+  "averageGradePercentage": 95.50,
+  "gradedItemCount": 1,
+  "gradeHistory": [
+    {
+      "courseworkId": 3,
+      "title": "Midterm exam",
+      "dueDate": "2026-11-15T23:59:00Z",
+      "grade": 95.5
+    }
+  ]
+}
+```
+
+`GET /api/courses/1/grade-summary?from=2026-11-01&to=2026-11-30`
+returns `courseId`, `from`, `to`, `classAverageGradePercentage`, and
+`contributingStudentCount`. The service averages the eligible grades for each
+enrollment, then averages those student averages with equal weight. A student
+with no eligible grades contributes neither a score nor a count.
+
+Both endpoints round the final percentage to two decimal places, half up.
+Courses and enrollments with no qualifying grades return 200 with a null
+average and a zero count. Enrollment summaries also return an empty
+`gradeHistory` array in that case.
 
 ### Work plans
 

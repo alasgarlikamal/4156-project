@@ -1,11 +1,13 @@
 /*
     AI usage: Submission coursework link: Grok 4.7, ~238K tokens
+    AI usage: Grade summary query: OpenAI Codex (GPT-6), tokens unavailable.
  */
 package com.perihelionApi.submission;
 
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 /**
  * Spring Data repository for {@link Submission} entities.
@@ -81,5 +83,19 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      */
     List<Submission> findByEnrollmentIdAndCourseworkIdOrderByIdAsc(
             Long enrollmentId, Long courseworkId);
+
+    /**
+     * Returns the course's graded submissions with their coursework.
+     *
+     * @param courseId the course identifier
+     * @return graded submissions from enrollments in the course
+     */
+    @Query("""
+            select s from Submission s
+            join fetch s.coursework
+            join fetch s.enrollment e
+            where e.course.id = :courseId and s.grade is not null
+            """)
+    List<Submission> findForGradeSummaryByCourseId(Long courseId);
 
 }

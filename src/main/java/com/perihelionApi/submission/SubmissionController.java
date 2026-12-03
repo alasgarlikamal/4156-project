@@ -90,6 +90,19 @@ public class SubmissionController {
     }
 
     /**
+     * Records or replaces a submission grade.
+     *
+     * @param id the submission id
+     * @param request the grade to record
+     * @return the updated submission
+     */
+    @PutMapping("/{id}/grade")
+    public SubmissionResponse updateGrade(@PathVariable final Long id,
+            @Valid @RequestBody final GradeRequest request) {
+        return submissionService.updateGrade(id, request);
+    }
+
+    /**
      * Deletes a submission.
      *
      * @param id the submission id
