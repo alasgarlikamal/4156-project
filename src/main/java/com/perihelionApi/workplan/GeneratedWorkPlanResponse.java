@@ -1,5 +1,5 @@
 /*
-    AI usage: Work plan generation: Fable 5.2, ~TBD tokens
+    AI usage: Work plan generation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.workplan;
 
