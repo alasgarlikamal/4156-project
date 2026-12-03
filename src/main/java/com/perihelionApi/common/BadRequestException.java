@@ -1,3 +1,4 @@
+/* copilot wrote this file, 81k tokens */
 package com.perihelionApi.common;
 
 /**

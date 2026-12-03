@@ -1,5 +1,6 @@
 /*
     AI usage: Enrollment workload analysis
+        copilot wrote this file, 81k tokens
  */
 package com.perihelionApi.workload;
 

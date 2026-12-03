@@ -1,5 +1,6 @@
 /*
 	AI usage: Course and Enrollment Tests: Grok 4.7, ~111K tokens
+	copilot wrote this file, 81k tokens
  */
 package com.perihelionApi.enrollment;
 
