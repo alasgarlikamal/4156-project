@@ -256,14 +256,21 @@ Scheduling rules:
   255 characters. Otherwise the task takes the item's title.
 
 Response, 201, for a 5-hour essay due Thursday 2026-11-05 and 15 hours of exam
-preparation due Sunday 2026-11-08, showing the first two of nine tasks:
+preparation due Sunday 2026-11-08. `tasks` holds every generated task:
 
 ```json
 {
   "workPlan": {"id":4,"enrollmentId":2,"rangeStart":"2026-11-02","rangeEnd":"2026-11-08","availableHoursPerDay":3,"createdAt":"2026-10-30T15:00:00Z"},
   "tasks": [
     {"id":10,"workPlanId":4,"courseworkId":2,"enrollmentId":2,"title":"Essay (part 1 of 3)","targetDate":"2026-11-02","estimatedWorkHours":2},
-    {"id":11,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 1 of 6)","targetDate":"2026-11-02","estimatedWorkHours":1}
+    {"id":11,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 1 of 6)","targetDate":"2026-11-02","estimatedWorkHours":1},
+    {"id":12,"workPlanId":4,"courseworkId":2,"enrollmentId":2,"title":"Essay (part 2 of 3)","targetDate":"2026-11-03","estimatedWorkHours":2},
+    {"id":13,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 2 of 6)","targetDate":"2026-11-03","estimatedWorkHours":1},
+    {"id":14,"workPlanId":4,"courseworkId":2,"enrollmentId":2,"title":"Essay (part 3 of 3)","targetDate":"2026-11-04","estimatedWorkHours":1},
+    {"id":15,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 3 of 6)","targetDate":"2026-11-04","estimatedWorkHours":2},
+    {"id":16,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 4 of 6)","targetDate":"2026-11-05","estimatedWorkHours":3},
+    {"id":17,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 5 of 6)","targetDate":"2026-11-06","estimatedWorkHours":3},
+    {"id":18,"workPlanId":4,"courseworkId":3,"enrollmentId":2,"title":"Exam prep (part 6 of 6)","targetDate":"2026-11-07","estimatedWorkHours":3}
   ],
   "unscheduled": [
     {"courseworkId":3,"title":"Exam prep","unscheduledHours":2}
@@ -272,8 +279,9 @@ preparation due Sunday 2026-11-08, showing the first two of nine tasks:
 ```
 
 Monday to Saturday hold 18 hours: 5 for the essay and 13 of the exam's 15.
-`workPlan` and `tasks` use the work plan and task fields above, with tasks
-ordered by target date, then ID. `unscheduled` lists items whose hours did not
+`workPlan` uses the work plan fields above. `tasks` contains every task that
+was generated and stored, in the task format above, ordered by target date,
+then ID. `unscheduled` lists items whose hours did not
 all fit before their deadline, with the hours left over, and is `[]` when
 everything fits. A work plan is stored even when it has no tasks. The plan and
 tasks are ordinary records and can be read, replaced, and deleted through
