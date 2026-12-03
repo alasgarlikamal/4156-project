@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
 
@@ -37,19 +38,32 @@ import com.perihelionApi.ApiTestSupport;
  * <p>Equivalence partitions, by input. Each test names the ones it covers.
  * <ul>
  * <li>enrollmentId: I1 existing (valid); I2 unknown (invalid); I3 not a
- *     number (invalid).</li>
+ *     number (invalid); I4 zero and negative, at and below the lowest
+ *     possible id (invalid).</li>
  * <li>Body: B1 valid; B2 a field missing; B3 start equal to end, the
  *     boundary; B4 a range of 367 days, just over the limit; B5 hours per
  *     day just outside 0 to 24; B6 hours per day on the boundaries 0 and
- *     24.</li>
+ *     24; B7 hours per day with more than two decimal places, including
+ *     an extreme exponent (invalid); B8 the shortest range, two days
+ *     (valid); B9 not JSON, or a date that is not on the calendar
+ *     (invalid).</li>
  * <li>Coursework deadline against the range: D1 inside; D2 on the first
  *     day; D3 the day after the last day.</li>
  * <li>Coursework state: S1 open; S2 submitted by the enrollment.</li>
+ * <li>Coursework effort: E1 hundredths of an hour or coarser; E2 finer
+ *     than the database keeps exactly.</li>
  * <li>Stored tasks when the plan is generated: X1 none; X2 tasks that
  *     already cover the coursework; X3 tasks that cover part of it; X4
- *     tasks in another course of the same learner.</li>
+ *     tasks in another course of the same learner; X5 tasks of a
+ *     different learner in the same course.</li>
  * <li>Fit: F1 everything fits; F2 some hours do not.</li>
  * </ul>
+ *
+ * <p>Persistent data and multiple clients: every test reads back what an
+ * earlier request stored, through this endpoint or the work plan and task
+ * endpoints. {@link #keepsLearnersApart} interleaves the calls of two
+ * learners, and {@link #countsTheLearnersOtherCourses} uses one learner
+ * in two courses.
  */
 @DisplayName("POST /api/enrollments/{enrollmentId}/work-plan")
 class WorkPlanGenerationApiTest extends ApiTestSupport {
@@ -245,6 +259,103 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
     }
 
     @Test
+    @DisplayName("X5: two learners in the same course get the same plan "
+            + "independently; one learner's tasks neither fill the other's "
+            + "days nor count as the other's planned effort")
+    void keepsLearnersApart() throws Exception {
+        long course = createCourse();
+        long first = createEnrollment(course, UUID.randomUUID());
+        long second = createEnrollment(course, UUID.randomUUID());
+        long reading = coursework(course, "Reading", "2026-11-04T12:00:00Z",
+                "4");
+        String twoHoursPerDay = body("2026-11-02", "2026-11-08", "2");
+
+        // Monday and Tuesday are the only days before the deadline, and
+        // the first learner's plan fills both.
+        generate(first, twoHoursPerDay).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tasks.length()").value(2))
+                .andExpect(task(0, reading, "2026-11-02", 2,
+                        "Reading (part 1 of 2)"))
+                .andExpect(task(1, reading, "2026-11-03", 2,
+                        "Reading (part 2 of 2)"));
+
+        generate(second, twoHoursPerDay).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.workPlan.enrollmentId").value(second))
+                .andExpect(jsonPath("$.tasks.length()").value(2))
+                .andExpect(task(0, reading, "2026-11-02", 2,
+                        "Reading (part 1 of 2)"))
+                .andExpect(task(1, reading, "2026-11-03", 2,
+                        "Reading (part 2 of 2)"))
+                .andExpect(jsonPath("$.unscheduled").isEmpty());
+
+        // Each learner's own tasks still cover the coursework for them.
+        generate(first, twoHoursPerDay).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tasks").isEmpty());
+        generate(second, twoHoursPerDay).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tasks").isEmpty());
+        for (long enrollment : List.of(first, second)) {
+            mvc().perform(get("/api/tasks")
+                    .param("enrollmentId", String.valueOf(enrollment)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].enrollmentId")
+                            .value(enrollment))
+                    .andExpect(jsonPath("$[1].enrollmentId")
+                            .value(enrollment));
+        }
+    }
+
+    @Test
+    @DisplayName("E2: effort finer than the database keeps exactly is "
+            + "planned to hundredths of an hour, stored as returned, and "
+            + "generating again adds nothing")
+    void plansToHundredthsAndStaysStable() throws Exception {
+        long course = createCourse();
+        long enrollment = createEnrollment(course);
+        long lab = coursework(course, "Lab", "2026-11-08T12:00:00Z",
+                "5.2345678901234567");
+        String plan = body("2026-11-02", "2026-11-08", "2.25");
+
+        ResultActions generated = generate(enrollment, plan)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tasks.length()").value(3))
+                .andExpect(task(0, lab, "2026-11-02", 2, "Lab (part 1 of 3)"))
+                .andExpect(task(1, lab, "2026-11-03", 2, "Lab (part 2 of 3)"))
+                .andExpect(task(2, lab, "2026-11-04", 1.23,
+                        "Lab (part 3 of 3)"))
+                .andExpect(jsonPath("$.unscheduled").isEmpty());
+
+        mvc().perform(get("/api/tasks").param("workPlanId",
+                String.valueOf(intAt(generated, "$.workPlan.id"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[2].estimatedWorkHours")
+                        .value(closeTo(1.23, TOLERANCE), Double.class));
+        for (int run = 0; run < 2; run++) {
+            generate(enrollment, plan).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.tasks").isEmpty())
+                    .andExpect(jsonPath("$.unscheduled").isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("B8 the shortest range, two days: work goes on the first "
+            + "day only, because the day of the deadline is never used")
+    void plansShortestRange() throws Exception {
+        long course = createCourse();
+        long enrollment = createEnrollment(course);
+        long quiz = coursework(course, "Quiz", "2026-11-03T12:00:00Z", "4");
+
+        generate(enrollment, body("2026-11-02", "2026-11-03", "3"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tasks.length()").value(1))
+                .andExpect(task(0, quiz, "2026-11-02", 3, "Quiz"))
+                .andExpect(jsonPath("$.unscheduled.length()").value(1))
+                .andExpect(jsonPath("$.unscheduled[0].unscheduledHours")
+                        .value(closeTo(1, TOLERANCE), Double.class));
+    }
+
+    @Test
     @DisplayName("S2: submitted coursework is left out; D2: coursework due "
             + "on the first day is reported as unscheduled; D3: coursework "
             + "due after the last day is ignored")
@@ -268,8 +379,9 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("A generated task is an ordinary task: it can be replaced "
-            + "through PUT /api/tasks/{id} and blocks deleting its plan")
+    @DisplayName("I1, B1, X1: a generated task is an ordinary task: it can "
+            + "be replaced through PUT /api/tasks/{id} and blocks deleting "
+            + "its plan")
     void generatedTasksFollowTaskRules() throws Exception {
         long course = createCourse();
         long enrollment = createEnrollment(course);
@@ -299,6 +411,38 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
                         .value("Invalid value for enrollmentId"));
     }
 
+    @ParameterizedTest(name = "enrollment id {0}")
+    @ValueSource(longs = {0, -1})
+    @DisplayName("I4 zero and negative ids: 404, like any unknown "
+            + "enrollment")
+    void rejectsIdsBelowTheFirst(final long id) throws Exception {
+        generate(id, WEEK).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message")
+                        .value("Enrollment not found"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "B9 not JSON|{not json",
+        "B9 rangeStart not on the calendar|{\"rangeStart\":\"2026-02-30\","
+                + "\"rangeEnd\":\"2026-11-08\",\"availableHoursPerDay\":3}",
+        "B9 rangeEnd not on the calendar|{\"rangeStart\":\"2026-11-02\","
+                + "\"rangeEnd\":\"2026-11-31\",\"availableHoursPerDay\":3}"})
+    @DisplayName("B9 bodies that cannot be read: 400 and no plan is stored")
+    void rejectsUnreadableBodies(final String name, final String json)
+            throws Exception {
+        long enrollment = createEnrollment(createCourse());
+
+        generate(enrollment, json).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Malformed request body"));
+
+        mvc().perform(get("/api/workplans")
+                .param("enrollmentId", String.valueOf(enrollment)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "B2 rangeStart missing|"
@@ -310,7 +454,11 @@ class WorkPlanGenerationApiTest extends ApiTestSupport {
         "B5 hours below 0|{\"rangeStart\":\"2026-11-02\","
                 + "\"rangeEnd\":\"2026-11-08\",\"availableHoursPerDay\":-0.01}",
         "B5 hours above 24|{\"rangeStart\":\"2026-11-02\","
-                + "\"rangeEnd\":\"2026-11-08\",\"availableHoursPerDay\":24.01}"})
+                + "\"rangeEnd\":\"2026-11-08\",\"availableHoursPerDay\":24.01}",
+        "B7 three decimal places|{\"rangeStart\":\"2026-11-02\","
+                + "\"rangeEnd\":\"2026-11-08\",\"availableHoursPerDay\":2.255}",
+        "B7 extreme exponent|{\"rangeStart\":\"2026-11-02\",\"rangeEnd\":"
+                + "\"2026-11-08\",\"availableHoursPerDay\":1e-999999999}"})
     @DisplayName("Invalid bodies: 400 and no plan is stored")
     void rejectsInvalidBodies(final String name, final String json)
             throws Exception {

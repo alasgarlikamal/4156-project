@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -17,12 +18,15 @@ import jakarta.validation.constraints.NotNull;
  *
  * @param rangeStart           the first day work may be scheduled on
  * @param rangeEnd             the last day covered by the plan
- * @param availableHoursPerDay hours available each day, from 0 to 24
+ * @param availableHoursPerDay hours available each day, from 0 to 24,
+ *                             written with at most two decimal places
  */
 public record WorkPlanGenerationRequest(
         @NotNull LocalDate rangeStart,
         @NotNull LocalDate rangeEnd,
         @NotNull @DecimalMin("0.0") @DecimalMax("24.0")
+        @Digits(integer = 2, fraction = 2, message = "must have at most "
+                + "two digits before and two after the decimal point")
         BigDecimal availableHoursPerDay) {
 
     /** The most days a generated plan may cover, counting both ends. */

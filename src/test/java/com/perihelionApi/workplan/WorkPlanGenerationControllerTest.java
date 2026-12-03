@@ -44,16 +44,25 @@ import com.perihelionApi.task.TaskResponse;
  * <p>Equivalence partitions, by input. Each test names the ones it covers.
  * <ul>
  * <li>Path enrollmentId: I1 a number (valid); I2 not a number (invalid);
- *     I3 a number the service does not know (invalid).</li>
+ *     I3 a number the service does not know (invalid); I4 one above the
+ *     largest id that can be held (invalid). Ids of zero and below are
+ *     numbers, so they reach the service; they are covered in
+ *     {@link WorkPlanGenerationApiTest}.</li>
  * <li>Body: B1 complete JSON (valid); B2 a required field missing
- *     (invalid, once per field); B3 not JSON (invalid).</li>
+ *     (invalid, once per field); B3 not JSON (invalid); B4 a date that is
+ *     not on the calendar (invalid, once per date field).</li>
  * <li>Range order: O1 start before end (valid); O2 start equal to end,
- *     the boundary (invalid); O3 start after end (invalid).</li>
+ *     the boundary (invalid); O3 start after end (invalid); O4 start one
+ *     day before end, the shortest range (valid).</li>
  * <li>Range length: N1 366 days, the upper boundary (valid); N2 367 days,
  *     just above it (invalid).</li>
- * <li>availableHoursPerDay: A1 0 and A2 24, the boundaries (valid);
+ * <li>availableHoursPerDay value: A1 0 and A2 24, the boundaries (valid);
  *     A3 inside (valid); A4 just below 0 and A5 just above 24
  *     (invalid).</li>
+ * <li>availableHoursPerDay decimal places: P1 none (valid); P2 two, the
+ *     most allowed (valid); P3 three, just above (invalid); P4 an extreme
+ *     exponent, which has to be refused before any arithmetic is done
+ *     with it (invalid).</li>
  * </ul>
  */
 @WebMvcTest(WorkPlanGenerationController.class)
@@ -101,7 +110,7 @@ class WorkPlanGenerationControllerTest {
     }
 
     @Test
-    @DisplayName("I1, B1, O1, A3: 201 with the plan, tasks and unscheduled "
+    @DisplayName("I1, B1, O1, A3, P1: 201 with the plan, tasks and unscheduled "
             + "coursework, and the parsed request reaches the service")
     void returnsCreatedPlan() throws Exception {
         send(URL, body("2026-11-02", "2026-11-08", "3"))
@@ -178,6 +187,30 @@ class WorkPlanGenerationControllerTest {
     }
 
     @Test
+    @DisplayName("O4 a range of two days, the shortest, is accepted")
+    void acceptsShortestRange() throws Exception {
+        send(URL, body("2026-11-02", "2026-11-03", "3"))
+                .andExpect(status().isCreated());
+
+        verify(generationService).generate(2L,
+                new WorkPlanGenerationRequest(START, START.plusDays(1),
+                        new BigDecimal("3")));
+    }
+
+    @ParameterizedTest(name = "{0} is 2026-02-30")
+    @CsvSource({"rangeStart, 2026-02-30, 2026-11-08",
+        "rangeEnd, 2026-01-01, 2026-02-30"})
+    @DisplayName("B4 a date that is not on the calendar: 400")
+    void rejectsDateThatDoesNotExist(final String field, final String start,
+            final String end) throws Exception {
+        send(URL, body(start, end, "3")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Malformed request body"));
+
+        verifyNoInteractions(generationService);
+    }
+
+    @Test
     @DisplayName("N1 a range of exactly 366 days is accepted")
     void acceptsLongestRange() throws Exception {
         send(URL, body("2026-01-01", "2027-01-01", "3"))
@@ -216,10 +249,40 @@ class WorkPlanGenerationControllerTest {
         verifyNoInteractions(generationService);
     }
 
-    @Test
-    @DisplayName("I2 an enrollment id that is not a number: 400")
-    void rejectsNonNumericEnrollmentId() throws Exception {
-        send("/api/enrollments/abc/work-plan",
+    @ParameterizedTest(name = "{0} hours per day")
+    @ValueSource(strings = {"0.01", "2.25", "23.99"})
+    @DisplayName("P2 two decimal places are accepted and reach the service "
+            + "unchanged")
+    void acceptsTwoDecimalPlaces(final String hours) throws Exception {
+        send(URL, body("2026-11-02", "2026-11-08", hours))
+                .andExpect(status().isCreated());
+
+        verify(generationService).generate(2L,
+                new WorkPlanGenerationRequest(START, END,
+                        new BigDecimal(hours)));
+    }
+
+    @ParameterizedTest(name = "{0} hours per day")
+    @ValueSource(strings = {"2.255", "0.001", "1e-3", "1e-999999999"})
+    @DisplayName("P3 three decimal places and P4 an extreme exponent: 400, "
+            + "and the value never reaches the service")
+    void rejectsMoreThanTwoDecimalPlaces(final String hours)
+            throws Exception {
+        send(URL, body("2026-11-02", "2026-11-08", hours))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Validation failed"))
+                .andExpect(jsonPath("$.fieldErrors.availableHoursPerDay")
+                        .exists());
+
+        verifyNoInteractions(generationService);
+    }
+
+    @ParameterizedTest(name = "enrollment id {0}")
+    @ValueSource(strings = {"abc", "1.5", "9223372036854775808"})
+    @DisplayName("I2 an enrollment id that is not a whole number and I4 one "
+            + "above the largest id: 400")
+    void rejectsNonNumericEnrollmentId(final String id) throws Exception {
+        send("/api/enrollments/" + id + "/work-plan",
                 body("2026-11-02", "2026-11-08", "3"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")

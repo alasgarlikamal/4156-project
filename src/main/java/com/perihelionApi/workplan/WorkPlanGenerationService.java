@@ -4,6 +4,7 @@
 package com.perihelionApi.workplan;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -42,6 +43,13 @@ public class WorkPlanGenerationService {
 
     /** The longest title a task can store. */
     private static final int MAX_TITLE_LENGTH = 255;
+
+    /**
+     * Decimal places hours are planned to. Two-decimal values read back
+     * from SQLite unchanged, so a repeated run sees exactly the hours the
+     * previous run stored, and the scheduler's arithmetic stays small.
+     */
+    private static final int HOURS_SCALE = 2;
 
     /** Persistence for enrollments. */
     private final EnrollmentRepository enrollmentRepository;
@@ -93,8 +101,9 @@ public class WorkPlanGenerationService {
      * its deadline falls inside the range (as a UTC date), the enrollment
      * has not submitted it, and its estimated effort is not already covered
      * by existing tasks. Existing tasks of the same learner, in any course,
-     * count as load on their days. A plan is stored even when no task
-     * results.
+     * count as load on their days. Remaining effort and existing load are
+     * rounded to hundredths of an hour before scheduling. A plan is stored
+     * even when no task results.
      *
      * @param enrollmentId the enrollment to plan for
      * @param request      the range and daily hours
@@ -122,9 +131,10 @@ public class WorkPlanGenerationService {
                 .search(enrollment.getCourse().getId(), null)) {
             LocalDate due = LocalDate.ofInstant(coursework.getDeadline(),
                     ZoneOffset.UTC);
-            BigDecimal remaining = coursework.getEstimatedEffortHours()
-                    .subtract(plannedHours.getOrDefault(coursework.getId(),
-                            BigDecimal.ZERO));
+            BigDecimal remaining = toHundredths(
+                    coursework.getEstimatedEffortHours().subtract(
+                            plannedHours.getOrDefault(coursework.getId(),
+                                    BigDecimal.ZERO)));
             boolean dueInRange = !due.isBefore(request.rangeStart())
                     && !due.isAfter(request.rangeEnd());
             if (dueInRange && remaining.signum() > 0
@@ -144,7 +154,7 @@ public class WorkPlanGenerationService {
                 .entrySet().stream()
                 .map(entry -> new UnscheduledCoursework(entry.getKey(),
                         courseworkById.get(entry.getKey()).getTitle(),
-                        entry.getValue()))
+                        toHundredths(entry.getValue())))
                 .toList();
         return new GeneratedWorkPlanResponse(WorkPlanResponse.from(workPlan),
                 tasks, unscheduled);
@@ -166,12 +176,44 @@ public class WorkPlanGenerationService {
                 .toList();
     }
 
+    /**
+     * Totals the hours of the given tasks per day, rounded to hundredths.
+     *
+     * @param tasks the learner's existing tasks
+     * @return the hours already planned, by target date
+     */
     private static Map<LocalDate, BigDecimal> loadByDay(
             final List<Task> tasks) {
-        return tasks.stream().collect(Collectors.toMap(Task::getTargetDate,
-                Task::getEstimatedWorkHours, BigDecimal::add));
+        Map<LocalDate, BigDecimal> load = tasks.stream()
+                .collect(Collectors.toMap(Task::getTargetDate,
+                        Task::getEstimatedWorkHours, BigDecimal::add,
+                        HashMap::new));
+        load.replaceAll((day, hours) -> toHundredths(hours));
+        return load;
     }
 
+    /**
+     * Rounds hours to hundredths, halves away from zero, and drops
+     * trailing zeros, so that hours are written the same way whatever
+     * they were calculated from: 1, not 1.00.
+     *
+     * @param hours the hours to round
+     * @return the rounded hours
+     */
+    private static BigDecimal toHundredths(final BigDecimal hours) {
+        BigDecimal rounded = hours
+                .setScale(HOURS_SCALE, RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        return rounded.scale() < 0 ? rounded.setScale(0) : rounded;
+    }
+
+    /**
+     * Stores the work plan the generated tasks will belong to.
+     *
+     * @param enrollment the enrollment being planned for
+     * @param request    the range and daily hours
+     * @return the stored work plan
+     */
     private WorkPlan saveWorkPlan(final Enrollment enrollment,
             final WorkPlanGenerationRequest request) {
         WorkPlan workPlan = new WorkPlan();
@@ -212,7 +254,7 @@ public class WorkPlanGenerationService {
             task.setTitle(taskTitle(coursework.getTitle(), part,
                     partsByCoursework.get(allocation.courseworkId())));
             task.setTargetDate(allocation.date());
-            task.setEstimatedWorkHours(allocation.hours());
+            task.setEstimatedWorkHours(toHundredths(allocation.hours()));
             responses.add(TaskResponse.from(taskRepository.save(task)));
         }
         return responses;
@@ -221,7 +263,9 @@ public class WorkPlanGenerationService {
     /**
      * Names a task after its coursework. Coursework split over several days
      * gets a "(part i of n)" suffix, and the coursework title is shortened
-     * when needed so that the result still fits the task title column.
+     * when needed so that the result still fits the task title column. The
+     * cut never splits a character outside the basic plane, such as an
+     * emoji, and never leaves a space before the suffix.
      *
      * @param courseworkTitle the coursework title
      * @param part            the position of this task, starting at 1
@@ -235,8 +279,12 @@ public class WorkPlanGenerationService {
         }
         String suffix = " (part " + part + " of " + parts + ")";
         int room = MAX_TITLE_LENGTH - suffix.length();
-        String head = courseworkTitle.length() > room
-                ? courseworkTitle.substring(0, room) : courseworkTitle;
+        String head = courseworkTitle;
+        if (head.length() > room) {
+            int cut = Character.isHighSurrogate(head.charAt(room - 1))
+                    ? room - 1 : room;
+            head = head.substring(0, cut).stripTrailing();
+        }
         return head + suffix;
     }
 

@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,11 +65,22 @@ import com.perihelionApi.task.TaskResponse;
  * <li>Coursework state: S1 open; S2 already submitted by the enrollment;
  *     S3 zero estimated effort.</li>
  * <li>Hours already planned for the coursework by existing tasks: P1 none;
- *     P2 less than the effort; P3 exactly the effort; P4 more than it.</li>
+ *     P2 less than the effort; P3 exactly the effort; P4 more than it;
+ *     P5 short of the effort by less than half a hundredth of an hour,
+ *     which counts as covered; P6 short by just more than that, which is
+ *     planned as 0.01 hours.</li>
+ * <li>Precision of the estimated effort: R1 hundredths of an hour or
+ *     coarser; R2 finer, which is rounded to hundredths.</li>
  * <li>Existing load on a day: L1 none; L2 from this enrollment's tasks;
- *     L3 from another enrollment of the same learner.</li>
+ *     L3 from another enrollment of the same learner; L4 tasks of another
+ *     learner, which must not be read at all.</li>
  * <li>Tasks produced for one coursework: T1 none; T2 one; T3 several;
  *     T4 several with a 255-character title, the column limit.</li>
+ * <li>Coursework title against the room left by the part suffix, 241
+ *     characters when there are three parts: N1 shorter; N2 exactly 241
+ *     (kept whole); N3 242 (one character cut); N4 a two-unit character
+ *     such as an emoji across the cut (dropped whole); N5 a space just
+ *     before the cut (removed).</li>
  * <li>Fit: F1 everything fits; F2 some hours do not.</li>
  * </ul>
  */
@@ -180,6 +192,14 @@ class WorkPlanGenerationServiceTest {
                 .stripTrailingZeros().toPlainString()).toList();
     }
 
+    /** Writes the tasks as "date=hours", separated by spaces. */
+    private static String planned(final List<TaskResponse> tasks) {
+        return tasks.stream().map(task -> task.targetDate() + "="
+                + task.estimatedWorkHours().stripTrailingZeros()
+                        .toPlainString())
+                .collect(Collectors.joining(" "));
+    }
+
     @Test
     @DisplayName("E2 unknown enrollment: 404 error and nothing is saved")
     void unknownEnrollment() {
@@ -193,24 +213,27 @@ class WorkPlanGenerationServiceTest {
         verify(taskRepository, never()).save(any());
     }
 
-    @ParameterizedTest(name = "deadline {0}: {1} task(s), {2} unscheduled")
+    @ParameterizedTest(name = "deadline {0}: tasks [{1}], unscheduled [{2}]")
     @CsvSource({
-        "2026-11-01T23:59:59Z, 0, 0",
-        "2026-11-02T00:00:00Z, 0, 1",
-        "2026-11-03T00:00:00Z, 1, 0",
-        "2026-11-08T23:59:59Z, 1, 0",
-        "2026-11-09T00:00:00Z, 0, 0"})
+        "2026-11-01T23:59:59Z, '', ''",
+        "2026-11-02T00:00:00Z, '', 4",
+        "2026-11-03T00:00:00Z, 2026-11-02=3, 1",
+        "2026-11-08T23:59:59Z, 2026-11-02=2 2026-11-03=2, ''",
+        "2026-11-09T00:00:00Z, '', ''"})
     @DisplayName("D1 to D5: only deadlines whose UTC date is inside the "
-            + "range are planned, and a deadline on the first day has no "
-            + "day left to work on")
-    void deadlineBoundaries(final String deadline, final int tasks,
-            final int unscheduled) {
-        givenCoursework(coursework(3L, "Essay", deadline, "2"));
+            + "range are planned, on the days before that date, so a "
+            + "deadline on the first day has no day left to work on")
+    void deadlineBoundaries(final String deadline, final String tasks,
+            final String unscheduledHours) {
+        givenCoursework(coursework(3L, "Essay", deadline, "4"));
 
         GeneratedWorkPlanResponse response = service.generate(1L, REQUEST);
 
-        assertEquals(tasks, response.tasks().size());
-        assertEquals(unscheduled, response.unscheduled().size());
+        assertEquals(tasks, planned(response.tasks()));
+        assertEquals(unscheduledHours, response.unscheduled().stream()
+                .map(left -> left.unscheduledHours().stripTrailingZeros()
+                        .toPlainString())
+                .collect(Collectors.joining(" ")));
     }
 
     @Test
@@ -237,9 +260,10 @@ class WorkPlanGenerationServiceTest {
     }
 
     @ParameterizedTest(name = "{0} of 5 hours already planned: {1}")
-    @CsvSource({"3, 2", "5, ''", "6, ''"})
+    @CsvSource({"3, 2", "5, ''", "6, ''", "4.996, ''", "4.994, 0.01"})
     @DisplayName("P2 partly planned: only the rest is planned; P3 exactly "
-            + "and P4 over-planned: nothing is added")
+            + "and P4 over-planned: nothing is added; P5 within half a "
+            + "hundredth: nothing is added; P6 just beyond it: 0.01 hours")
     void existingTasksCountAsPlannedEffort(final String planned,
             final String expectedHours) {
         Coursework essay = coursework(3L, "Essay",
@@ -287,6 +311,76 @@ class WorkPlanGenerationServiceTest {
         GeneratedWorkPlanResponse response = service.generate(1L, REQUEST);
 
         assertEquals(List.of(MON.plusDays(1)), dates(response.tasks()));
+    }
+
+    @Test
+    @DisplayName("L4 tasks of another learner are never read, so they "
+            + "cannot fill this learner's days")
+    void otherLearnersTasksAreNotRead() {
+        Enrollment stranger = enrollment(2L, course);
+        stranger.setLearnerRef("11111111-2222-3333-4444-555555555555");
+        Coursework essay = coursework(3L, "Essay",
+                "2026-11-04T12:00:00Z", "2");
+        givenCoursework(essay);
+        givenTasks(2L, task(stranger, essay, MON, "3"));
+
+        GeneratedWorkPlanResponse response = service.generate(1L, REQUEST);
+
+        assertEquals("2026-11-02=2", planned(response.tasks()));
+        verify(taskRepository, never()).search(2L, null, null);
+    }
+
+    @Test
+    @DisplayName("R2 effort finer than hundredths of an hour is planned to "
+            + "hundredths")
+    void effortIsPlannedToHundredths() {
+        givenCoursework(coursework(3L, "Lab", "2026-11-08T12:00:00Z",
+                "5.2345678901234567"));
+
+        GeneratedWorkPlanResponse response = service.generate(1L, REQUEST);
+
+        assertEquals(List.of("2", "2", "1.23"), hours(response.tasks()));
+        assertEquals(List.of(), response.unscheduled());
+    }
+
+    @Test
+    @DisplayName("R2 existing load finer than hundredths is rounded before "
+            + "it is counted against the day")
+    void loadIsCountedInHundredths() {
+        Coursework later = coursework(4L, "Project",
+                "2026-12-01T12:00:00Z", "9");
+        givenCoursework(later, coursework(3L, "Essay",
+                "2026-11-03T12:00:00Z", "3"));
+        givenTasks(1L, task(enrollment, later, MON, "0.123456789"));
+
+        GeneratedWorkPlanResponse response = service.generate(1L, REQUEST);
+
+        // Monday has 0.12 hours taken, so 2.88 of its 3 hours are free.
+        assertEquals("2026-11-02=2.88", planned(response.tasks()));
+        assertEquals(0, new BigDecimal("0.12").compareTo(
+                response.unscheduled().get(0).unscheduledHours()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "N2 exactly 241 characters, 241, '', 241",
+        "N3 242 characters, 242, '', 241",
+        "N4 an emoji across the cut, 240, \uD83D\uDE00, 240",
+        "N5 a space before the cut, 240, ' yyyyy', 240"})
+    @DisplayName("N2 to N5: a title is cut to the room left by the part "
+            + "suffix without splitting a character or ending in a space")
+    void titleIsCutCleanly(final String name, final int xs,
+            final String tail, final int keptLength) {
+        givenCoursework(coursework(3L, "x".repeat(xs) + tail,
+                "2026-11-06T12:00:00Z", "5"));
+
+        GeneratedWorkPlanResponse response = service.generate(1L, REQUEST);
+
+        assertEquals(List.of(
+                "x".repeat(keptLength) + " (part 1 of 3)",
+                "x".repeat(keptLength) + " (part 2 of 3)",
+                "x".repeat(keptLength) + " (part 3 of 3)"),
+                response.tasks().stream().map(TaskResponse::title).toList());
     }
 
     @Test

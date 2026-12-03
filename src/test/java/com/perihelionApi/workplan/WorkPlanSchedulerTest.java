@@ -41,7 +41,8 @@ import com.perihelionApi.workplan.WorkPlanScheduler.WorkItem;
  *     start; D3 the day after the start; D4 inside; D5 on the end; D6 the
  *     day after the end; D7 far outside either side.</li>
  * <li>Hours per day: C1 zero; C2 below one session; C3 exactly enough for
- *     the work; C4 half an hour short.</li>
+ *     the work; C4 half an hour short; C5 exactly one session; C6 0.01,
+ *     the smallest amount the endpoint accepts above zero.</li>
  * <li>Existing load: L1 none; L2 part of a day; L3 a day exactly full;
  *     L4 a day over the limit; L5 only on days outside the range.</li>
  * <li>Ordering: O1 items given out of deadline order; O2 equal deadlines;
@@ -115,7 +116,8 @@ class WorkPlanSchedulerTest {
     class ItemHours {
 
         @Test
-        @DisplayName("H1 below a session: one block on the first day")
+        @DisplayName("H1 below a session, L1 no existing load: one block "
+                + "on the first day")
         void belowSession() {
             Schedule schedule = run("3", Map.of(), item(1, 7, "1.5"));
 
@@ -227,6 +229,27 @@ class WorkPlanSchedulerTest {
             Schedule schedule = run("1.5", Map.of(), item(1, 7, "3"));
 
             assertEquals(List.of("c1 d0 1.5", "c1 d1 1.5"), plan(schedule));
+        }
+
+        @Test
+        @DisplayName("C5 exactly a session: each day takes one whole block")
+        void exactlySession() {
+            Schedule schedule = run("2", Map.of(), item(1, 7, "5"));
+
+            assertEquals(List.of("c1 d0 2", "c1 d1 2", "c1 d2 1"),
+                    plan(schedule));
+            assertEquals(List.of(), left(schedule));
+        }
+
+        @Test
+        @DisplayName("C6 the smallest limit, 0.01: each day takes 0.01 and "
+                + "the rest is reported")
+        void smallestLimit() {
+            Schedule schedule = run("0.01", Map.of(), item(1, 3, "0.05"));
+
+            assertEquals(List.of("c1 d0 0.01", "c1 d1 0.01", "c1 d2 0.01"),
+                    plan(schedule));
+            assertEquals(List.of("c1 0.02"), left(schedule));
         }
 
         @ParameterizedTest(name = "{0} hours into 6 free hours leaves {1}")
