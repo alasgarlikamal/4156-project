@@ -28,7 +28,12 @@ resource-specific errors follow the table.
 | GET | `/courses/{id}` | Course ID | 200, course object | 404 missing course |
 | GET | `/courses/{id}/grade-summary` | Required `from`, `to` | 200, course grade summary | 400 invalid dates; 404 missing course |
 | PUT | `/courses/{id}` | Course ID and course body | 200, updated course | 400 invalid body; 404 missing course |
-| DELETE | `/courses/{id}` | Course ID | 204, empty body | 404 missing course; 409 dependent records |
+| DELETE | `/courses/{id}` | Course ID | 204, empty body | 404 missing course; 409 dependent enrollments, coursework, or sessions |
+| POST | `/courses/{courseId}/sessions` | Course ID and session body | 201, session object | 400 invalid body; 404 missing course; 409 identical session |
+| GET | `/courses/{courseId}/sessions` | Course ID | 200, session array | 404 missing course |
+| PUT | `/courses/{courseId}/sessions/{sessionId}` | Course ID, session ID, and session body | 200, updated session | 400 invalid body; 404 missing course or session; 409 identical session |
+| DELETE | `/courses/{courseId}/sessions/{sessionId}` | Course ID and session ID | 204, empty body | 404 missing course or session |
+| GET | `/courses/{courseId}/calendar.ics` | Course ID | 200, `text/calendar` file | 404 missing course |
 | POST | `/enrollments` | Enrollment body | 201, enrollment object | 400 invalid body; 404 missing course; 409 duplicate pair |
 | GET | `/enrollments` | Optional `courseId`, `learnerRef` | 200, enrollment array | 400 invalid parameters |
 | GET | `/enrollments/{id}` | Enrollment ID | 200, enrollment object | 404 missing enrollment |
@@ -74,8 +79,52 @@ stored as null. Responses add `id` to these fields.
 
 List filters are combined with AND: `title` is a case-insensitive substring;
 `code` is an exact match. Filter values are trimmed and blank filters are ignored.
-Results are ordered by title. Deleting a course with enrollments is explicitly
-rejected. Coursework foreign keys can also block deletion.
+Results are ordered by title. Deleting a course that still has enrollments,
+coursework, or course sessions returns 409 with one of these messages, checked
+in this order: `Course cannot be deleted while enrollments exist`,
+`Course cannot be deleted while coursework exists`, `Course cannot be deleted
+while sessions exist`. Nothing is deleted on a 409.
+
+### Course sessions
+
+A course session is a weekly meeting time of a course. Sessions are nested
+under their course: `/courses/{courseId}/sessions`.
+
+POST/PUT body:
+
+```json
+{"weekday":1,"startTime":"14:00","endTime":"15:15"}
+```
+
+`weekday` is required and is the ISO weekday number, from 1 (Monday) to 7
+(Sunday). `startTime` and `endTime` are required local times in `HH:mm` (or
+`HH:mm:ss`) format, and `endTime` must be strictly later than `startTime` on the
+same day. Responses add `id` and `courseId`, and return times as `HH:mm:ss`:
+
+```json
+{"id":1,"courseId":1,"weekday":1,"startTime":"14:00:00","endTime":"15:15:00"}
+```
+
+GET lists the course's sessions ordered by weekday, then start time; an
+existing course without sessions returns `[]`. A course cannot hold two
+sessions with the same weekday, start time, and end time: a POST or PUT that
+would create one returns 409 with `Course already has a session at this
+weekday and time`. Overlapping sessions with different times are allowed. PUT
+and DELETE return 404 `Course session not found` when the session does not
+exist or belongs to a different course than the one in the path, and change
+nothing. Course sessions block deletion of their course.
+
+### Calendar export
+
+`GET /courses/{courseId}/calendar.ics` returns the course's sessions as an
+RFC 5545 iCalendar file (`Content-Type: text/calendar;charset=UTF-8`,
+`Content-Disposition: attachment; filename="course-{courseId}.ics"`). It has
+no side effects. Each session produces one `VEVENT` for every matching weekday
+from `termStart` through `termEnd`, inclusive. Session times are interpreted in
+`America/New_York` and written as UTC, so daylight saving time is applied.
+`SUMMARY` is `CODE - Title`, or just the title when the course has no code.
+A course with no sessions returns a calendar with no events. An unknown course
+returns 404 as JSON.
 
 ### Enrollments
 
@@ -402,7 +451,19 @@ that assigns ID 1 to each resource.
      -d "{\"courseId\":$course_id,\"kind\":\"ASSIGNMENT\",\"title\":\"Revised proposal\",\"deadline\":\"2026-11-02T23:59:00Z\",\"estimatedEffortHours\":5}"
    ```
 
-9. Clean up in dependency order. Expect 204 for each deletion. A subsequent GET
+9. Add a weekly meeting time to the course and export the course calendar.
+   Expect 201 for the session and 200 with a `text/calendar` body containing
+   one `VEVENT` per Monday of the term.
+
+   ```bash
+   curl -i -X POST "http://localhost:8080/api/courses/$course_id/sessions" \
+     -H 'Content-Type: application/json' \
+     -d '{"weekday":1,"startTime":"14:00","endTime":"15:15"}'
+   session_id=1
+   curl -i "http://localhost:8080/api/courses/$course_id/calendar.ics"
+   ```
+
+10. Clean up in dependency order. Expect 204 for each deletion. A subsequent GET
    for a deleted record returns 404. Tasks 2 and 3 were generated in step 5.
 
    ```bash
@@ -414,13 +475,16 @@ that assigns ID 1 to each resource.
    curl -i -X DELETE "http://localhost:8080/api/workplans/$generated_plan_id"
    curl -i -X DELETE "http://localhost:8080/api/coursework/$coursework_id"
    curl -i -X DELETE "http://localhost:8080/api/enrollments/$enrollment_id"
+   curl -i -X DELETE "http://localhost:8080/api/courses/$course_id/sessions/$session_id"
    curl -i -X DELETE "http://localhost:8080/api/courses/$course_id"
    ```
 
 Create a course before its coursework and enrollments. Create an enrollment
 before its submissions and work plans, and create both the work plan and the
-coursework before a task. Create coursework before generating a work plan;
-generation plans only existing coursework. Delete dependents first. There is no
+coursework before a task. Create a course before its sessions, and add sessions
+before exporting the calendar. Create coursework before generating a work plan;
+generation plans only existing coursework. Delete dependents first, including a
+course's sessions before the course. There is no
 cascading delete.
 
 ### Invalid usage examples
@@ -436,6 +500,13 @@ where specified.
 | POST `/enrollments` with `{"courseId":1,"learnerRef":"not-a-uuid"}` | 400: UUID cannot be parsed |
 | Repeat step 2 with the same existing course and learner | 409: duplicate enrollment |
 | DELETE the course before removing its enrollment | 409: dependent enrollment prevents deletion |
+| DELETE the course after removing its enrollment but before its coursework or session | 409: dependent coursework or session prevents deletion |
+| POST `/courses/1/sessions` with `{"weekday":8,"startTime":"14:00","endTime":"15:15"}` | 400: weekday must be between 1 and 7 |
+| POST `/courses/1/sessions` with `{"weekday":1,"startTime":"15:15","endTime":"14:00"}` | 400: `endTime must be later than startTime` |
+| POST `/courses/1/sessions` with `"startTime":"2pm"` | 400: malformed body; times use `HH:mm` |
+| Repeat the session POST from step 9 | 409: the course already has a session at that weekday and time |
+| PUT `/courses/2/sessions/1` where session 1 belongs to course 1 | 404: the session is not part of course 2, and nothing changes |
+| GET `/courses/999999/calendar.ics` | 404: course not found |
 | GET `/coursework/not-a-number` | 400: invalid ID type |
 | PUT `/coursework/{id}` with only `{"title":"New title"}` | 400: PUT requires the other required coursework fields |
 | GET a previously deleted coursework ID | 404: resource no longer exists |
