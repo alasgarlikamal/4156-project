@@ -1,5 +1,7 @@
 /*
     AI usage: Course and Enrollment CRUD: Grok 4.7, ~111K tokens
+    AI usage: coursework/session delete guards: Claude Code
+    (Claude Opus 5.5)
  */
 package com.perihelionApi.course;
 
@@ -10,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.perihelionApi.common.ConflictException;
 import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.coursesession.CourseSessionRepository;
+import com.perihelionApi.coursework.CourseworkRepository;
 import com.perihelionApi.enrollment.EnrollmentRepository;
 
 /**
@@ -25,16 +29,28 @@ public class CourseService {
     /** Persistence for enrollments, used to guard deletes. */
     private final EnrollmentRepository enrollmentRepository;
 
+    /** Persistence for coursework, used to guard deletes. */
+    private final CourseworkRepository courseworkRepository;
+
+    /** Persistence for course sessions, used to guard deletes. */
+    private final CourseSessionRepository sessionRepository;
+
     /**
      * Creates the service.
      *
      * @param courseRepository     the course repository
      * @param enrollmentRepository the enrollment repository
+     * @param courseworkRepository the coursework repository
+     * @param sessionRepository    the course session repository
      */
     public CourseService(final CourseRepository courseRepository,
-            final EnrollmentRepository enrollmentRepository) {
+            final EnrollmentRepository enrollmentRepository,
+            final CourseworkRepository courseworkRepository,
+            final CourseSessionRepository sessionRepository) {
         this.courseRepository = courseRepository;
         this.enrollmentRepository = enrollmentRepository;
+        this.courseworkRepository = courseworkRepository;
+        this.sessionRepository = sessionRepository;
     }
 
     /**
@@ -109,7 +125,8 @@ public class CourseService {
      *
      * @param id the course id
      * @throws NotFoundException if no course has the given id
-     * @throws ConflictException if the course still has enrollments
+     * @throws ConflictException if the course still has enrollments,
+     *                           coursework, or sessions
      */
     public void delete(final Long id) {
         if (!courseRepository.existsById(id)) {
@@ -118,6 +135,14 @@ public class CourseService {
         if (enrollmentRepository.existsByCourseId(id)) {
             throw new ConflictException(
                     "Course cannot be deleted while enrollments exist");
+        }
+        if (courseworkRepository.existsByCourseId(id)) {
+            throw new ConflictException(
+                    "Course cannot be deleted while coursework exists");
+        }
+        if (sessionRepository.existsByCourseId(id)) {
+            throw new ConflictException(
+                    "Course cannot be deleted while sessions exist");
         }
         courseRepository.deleteById(id);
     }
