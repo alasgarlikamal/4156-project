@@ -24,7 +24,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -51,6 +50,10 @@ class CourseSessionApiTest extends ApiTestSupport {
 
     /** Error message when the course does not exist. */
     private static final String COURSE_NOT_FOUND = "Course not found";
+
+    /** Error message when a session repeats an existing time slot. */
+    private static final String DUPLICATE_SESSION =
+            "Course already has a session at this weekday and time";
 
     /** Error message when the session does not exist in the course. */
     private static final String SESSION_NOT_FOUND =
@@ -227,8 +230,6 @@ class CourseSessionApiTest extends ApiTestSupport {
             assertListed(courseId, idOf(result), 1, "14:00:00", "15:15:00");
         }
 
-        @Disabled("Known bug: an identical session in the same course "
-                + "throws a ServletException instead of returning 409")
         @Test
         @DisplayName("identical weekday and times in the same course "
                 + "returns 409")
@@ -239,9 +240,8 @@ class CourseSessionApiTest extends ApiTestSupport {
             ResultActions result = postJson(sessionsPath(courseId),
                     sessionJson(1, "14:00", "15:15"));
 
-            // Assumption: the description gives no message for this 409,
-            // so only the status is checked.
-            result.andExpect(status().isConflict());
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(DUPLICATE_SESSION));
         }
 
         @Test
@@ -380,8 +380,6 @@ class CourseSessionApiTest extends ApiTestSupport {
             listSessions(otherCourse).andExpect(jsonPath("$").isEmpty());
         }
 
-        @Disabled("Known bug: moving a session onto another session's slot "
-                + "throws a ServletException instead of returning 409")
         @Test
         @DisplayName("moving a session onto another session's exact weekday "
                 + "and times returns 409 and changes nothing")
@@ -393,9 +391,8 @@ class CourseSessionApiTest extends ApiTestSupport {
             ResultActions result = putJson(sessionPath(courseId, id),
                     sessionJson(1, "14:00", "15:15"));
 
-            // Assumption: the description gives no message for this 409,
-            // so only the status is checked.
-            result.andExpect(status().isConflict());
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(DUPLICATE_SESSION));
             assertListed(courseId, id, 2, "09:00:00", "10:00:00");
         }
     }

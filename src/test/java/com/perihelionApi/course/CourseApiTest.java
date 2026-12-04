@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.util.Locale;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -50,6 +49,14 @@ class CourseApiTest extends ApiTestSupport {
 
     /** Error message when the course does not exist. */
     private static final String COURSE_NOT_FOUND = "Course not found";
+
+    /** Error message when a delete is blocked by coursework. */
+    private static final String HAS_COURSEWORK =
+            "Course cannot be deleted while coursework exists";
+
+    /** Error message when a delete is blocked by a course session. */
+    private static final String HAS_SESSIONS =
+            "Course cannot be deleted while sessions exist";
 
     /** Error message when a delete is blocked by an enrollment. */
     private static final String HAS_ENROLLMENTS =
@@ -327,37 +334,30 @@ class CourseApiTest extends ApiTestSupport {
         }
 
         @Test
-        @Disabled("Known bug: deleting a course that still has coursework "
-                + "causes a database constraint error (500) instead of 409")
         @DisplayName("course with coursework returns 409 and is kept")
         void withCourseworkReturns409() throws Exception {
-            // Assumption: the description does not give the message for
-            // this conflict, so only the 409 status is checked.
             String title = unique("Course");
             long id = createCourse(title, CODE, TERM_START, TERM_END);
             createCoursework(id);
 
             ResultActions result = mvc().perform(delete(pathOf(id)));
 
-            result.andExpect(status().isConflict());
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(HAS_COURSEWORK));
             assertStored(id, title, CODE, TERM_START, TERM_END);
         }
 
         @Test
-        @Disabled("Known bug: deleting a course that still has a course "
-                + "session causes a database constraint error (500) "
-                + "instead of 409")
         @DisplayName("course with a session returns 409 and is kept")
         void withSessionReturns409() throws Exception {
-            // Assumption: the description does not give the message for
-            // this conflict, so only the 409 status is checked.
             String title = unique("Course");
             long id = createCourse(title, CODE, TERM_START, TERM_END);
             createSession(id, 1, "14:00", "15:15");
 
             ResultActions result = mvc().perform(delete(pathOf(id)));
 
-            result.andExpect(status().isConflict());
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(HAS_SESSIONS));
             assertStored(id, title, CODE, TERM_START, TERM_END);
         }
     }
