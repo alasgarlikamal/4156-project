@@ -77,11 +77,29 @@ public class GradeSummaryService {
                 .sorted(Comparator.comparing(GradeHistoryEntry::dueDate)
                         .thenComparing(GradeHistoryEntry::courseworkId))
                 .toList();
-        List<BigDecimal> grades = history.stream()
-                .map(entry -> BigDecimal.valueOf(entry.grade()))
-                .toList();
         return new GradeSummaryResponse(enrollmentId, from, to,
-                responseAverage(grades), history.size(), history);
+                responseAverage(gradeValues(history)), history.size(), history);
+    }
+
+    /**
+     * Compares two groups of recorded grades, rounding after subtraction.
+     *
+     * @param first the earlier grades
+     * @param second the later grades
+     * @return change in percentage points, or null if either group is empty
+     */
+    public static BigDecimal changeInAverage(
+            final List<GradeHistoryEntry> first,
+            final List<GradeHistoryEntry> second) {
+        if (first.isEmpty() || second.isEmpty()) {
+            return null;
+        }
+        BigDecimal firstCount = BigDecimal.valueOf(first.size());
+        BigDecimal secondCount = BigDecimal.valueOf(second.size());
+        BigDecimal difference = sum(gradeValues(second)).multiply(firstCount)
+                .subtract(sum(gradeValues(first)).multiply(secondCount));
+        return difference.divide(firstCount.multiply(secondCount),
+                AVERAGE_SCALE, RoundingMode.HALF_UP);
     }
 
     /**
@@ -152,6 +170,13 @@ public class GradeSummaryService {
         }
         return sum(grades).divide(BigDecimal.valueOf(grades.size()),
                 AVERAGE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static List<BigDecimal> gradeValues(
+            final List<GradeHistoryEntry> history) {
+        return history.stream()
+                .map(entry -> BigDecimal.valueOf(entry.grade()))
+                .toList();
     }
 
     private static BigDecimal sum(final List<BigDecimal> grades) {
