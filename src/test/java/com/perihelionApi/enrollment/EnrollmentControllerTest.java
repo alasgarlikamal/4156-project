@@ -1,5 +1,6 @@
 /*
 	AI usage: Course and Enrollment Tests: Grok 4.7, ~111K tokens
+	copilot wrote this file, 81k tokens
  */
 package com.perihelionApi.enrollment;
 
@@ -23,8 +24,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.perihelionApi.common.ConflictException;
+import com.perihelionApi.common.BadRequestException;
 import com.perihelionApi.common.GlobalExceptionHandler;
 import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.workload.WorkloadResponse;
+import com.perihelionApi.workload.WorkloadService;
 
 @WebMvcTest(EnrollmentController.class)
 @Import(GlobalExceptionHandler.class)
@@ -37,6 +41,9 @@ class EnrollmentControllerTest {
 
 	@MockitoBean
 	private EnrollmentService enrollmentService;
+
+	@MockitoBean
+	private WorkloadService workloadService;
 
 	@Test
 	void createReturnsCreatedEnrollment() throws Exception {
@@ -87,6 +94,41 @@ class EnrollmentControllerTest {
 
 		mockMvc.perform(get("/api/enrollments/3")).andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.message").value("Enrollment not found"));
+	}
+
+	@Test
+	void workloadReturnsWeeklyAnalysis() throws Exception {
+		when(workloadService.analyze(8L, java.time.LocalDate.parse("2026-09-07"),
+				java.time.LocalDate.parse("2026-09-13")))
+				.thenReturn(new WorkloadResponse(8L,
+						java.time.LocalDate.parse("2026-09-07"),
+						java.time.LocalDate.parse("2026-09-13"), java.util.List.of(),
+						new WorkloadResponse.HardestWeek(
+								java.time.LocalDate.parse("2026-09-07"),
+								java.time.LocalDate.parse("2026-09-13"),
+								new java.math.BigDecimal("17.50"))));
+
+		mockMvc.perform(get("/api/enrollments/8/workload")
+				.param("from", "2026-09-07")
+				.param("to", "2026-09-13"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.enrollmentId").value(8))
+				.andExpect(jsonPath("$.weeks").isArray())
+				.andExpect(jsonPath("$.hardestWeek.score").value(17.50));
+	}
+
+	@Test
+	void workloadRejectsReversedDateRange() throws Exception {
+		when(workloadService.analyze(8L, java.time.LocalDate.parse("2026-09-14"),
+				java.time.LocalDate.parse("2026-09-07")))
+				.thenThrow(new BadRequestException("from must be on or before to"));
+
+		mockMvc.perform(get("/api/enrollments/8/workload")
+				.param("from", "2026-09-14")
+				.param("to", "2026-09-07"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message")
+						.value("from must be on or before to"));
 	}
 
 }

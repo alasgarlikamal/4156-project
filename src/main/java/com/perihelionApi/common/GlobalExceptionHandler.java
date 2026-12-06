@@ -1,3 +1,4 @@
+/* copilot wrote this file, 81k tokens */
 package com.perihelionApi.common;
 
 import java.util.LinkedHashMap;
@@ -37,6 +38,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("Validation failed", fieldErrors));
     }
+
+        /**
+         * Handles invalid query parameter combinations.
+         *
+         * @param exception the validation failure
+         * @return a 400 response carrying the validation message
+         */
+        @ExceptionHandler(BadRequestException.class)
+        public ResponseEntity<ErrorResponse> handleBadRequest(
+                        final BadRequestException exception) {
+                return ResponseEntity.badRequest()
+                        .body(new ErrorResponse(exception.getMessage(),
+                                Map.of()));
+        }
 
     /**
      * Handles request bodies that cannot be parsed.

@@ -38,6 +38,7 @@ resource-specific errors follow the table.
 | GET | `/enrollments` | Optional `courseId`, `learnerRef` | 200, enrollment array | 400 invalid parameters |
 | GET | `/enrollments/{id}` | Enrollment ID | 200, enrollment object | 404 missing enrollment |
 | GET | `/enrollments/{id}/grade-summary` | Required `from`, `to` | 200, enrollment grade summary | 400 invalid dates; 404 missing enrollment |
+| GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 invalid or reversed dates; 404 missing enrollment |
 | POST | `/enrollments/{id}/work-plan` | Work plan generation body | 201, generated work plan with its tasks | 400 invalid body; 404 missing enrollment |
 | PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair |
 | DELETE | `/enrollments/{id}` | Enrollment ID | 204, empty body | 404 missing enrollment; 409 dependent submissions or work plans |
@@ -139,6 +140,21 @@ Both fields are required. `courseId` must identify an existing course and
 contain `id`, `courseId`, and `learnerRef`. Optional list filters are combined
 with AND; results are ordered by ID. Submissions and work plans must be removed
 before deleting an enrollment.
+
+`GET /enrollments/{id}/workload` requires inclusive `from` and `to` dates in
+`YYYY-MM-DD` format, with `from` on or before `to`. Results include every
+Monday-to-Sunday week overlapping the requested dates; items are included only
+when their task target date or coursework deadline falls inside the requested
+range. Coursework timestamps are grouped by their UTC date. Submitted
+coursework and its tasks are excluded.
+
+Scores are workload points, not percentages. Task hours are weighted by
+coursework kind (`ASSIGNMENT` 1.0, `EXAM` 1.25). Any coursework effort not
+covered by its tasks is assigned to its deadline week. Each additional
+coursework deadline in the same week adds 2 clustering points. The response
+includes item contributions, weighted effort, deadline count, clustering
+bonus, and the highest-scoring week; ties select the earliest week. The hardest
+week is null when all weekly scores are zero.
 
 ### Coursework
 
