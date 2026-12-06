@@ -1,4 +1,5 @@
 // Wrote file with github copilot used 6 credits
+// AI usage: duplicate-session 409 checks: Claude Code (Claude Opus 5.5)
 package com.perihelionApi.coursesession;
 
 import java.util.List;
@@ -6,6 +7,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.perihelionApi.common.ConflictException;
 import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.course.Course;
 import com.perihelionApi.course.CourseRepository;
@@ -16,6 +18,10 @@ import com.perihelionApi.course.CourseRepository;
 @Service
 @Transactional
 public class CourseSessionService {
+
+    /** Message for a session that repeats an existing weekday and times. */
+    static final String DUPLICATE_SESSION =
+            "Course already has a session at this weekday and time";
 
     /** Persistence for courses. */
     private final CourseRepository courseRepository;
@@ -41,11 +47,20 @@ public class CourseSessionService {
      * @param courseId the course identifier
      * @param request  meeting time values
      * @return the persisted session
+     * @throws NotFoundException if the course does not exist
+     * @throws ConflictException if the course already has an identical
+     *                           session
      */
     public CourseSessionResponse create(final Long courseId,
             final CourseSessionRequest request) {
         CourseSession session = new CourseSession();
         session.setCourse(findCourse(courseId));
+        if (sessionRepository
+                .existsByCourseIdAndWeekdayAndStartTimeAndEndTime(courseId,
+                        request.weekday(), request.startTime(),
+                        request.endTime())) {
+            throw new ConflictException(DUPLICATE_SESSION);
+        }
         apply(session, request);
         return CourseSessionResponse.from(sessionRepository.save(session));
     }
@@ -71,11 +86,20 @@ public class CourseSessionService {
      * @param sessionId the session identifier
      * @param request   replacement values
      * @return the updated session
+     * @throws NotFoundException if the course or session does not exist
+     * @throws ConflictException if another session of the course already
+     *                           has the requested weekday and times
      */
     public CourseSessionResponse update(final Long courseId,
             final Long sessionId, final CourseSessionRequest request) {
         Course course = findCourse(courseId);
         CourseSession session = findSession(courseId, sessionId);
+        if (sessionRepository
+                .existsByCourseIdAndWeekdayAndStartTimeAndEndTimeAndIdNot(
+                        courseId, request.weekday(), request.startTime(),
+                        request.endTime(), sessionId)) {
+            throw new ConflictException(DUPLICATE_SESSION);
+        }
         session.setCourse(course);
         apply(session, request);
         return CourseSessionResponse.from(sessionRepository.save(session));

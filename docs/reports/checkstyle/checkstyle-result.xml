@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkstyle version="12.3.1">
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanGenerationController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanGenerationRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlan.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/GeneratedWorkPlanResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/UnscheduledCoursework.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workplan/WorkPlanService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/CourseController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/CourseRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/CourseService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/Course.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/CourseResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/CourseRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/course/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseSessionRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseCalendarExporter.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseSessionService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseSessionRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseSessionController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseSessionResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursesession/CourseSession.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/EnrollmentRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/EnrollmentService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/EnrollmentController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/EnrollmentRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/Enrollment.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/EnrollmentResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/enrollment/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/CourseworkKind.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/CourseworkService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/Coursework.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/CourseworkRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/CourseworkController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/CourseworkResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/CourseworkRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/coursework/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/PerihelionApiApplication.java">
+</file>
+<file name="src/main/java/com/perihelionApi/common/ConflictException.java">
+</file>
+<file name="src/main/java/com/perihelionApi/common/GlobalExceptionHandler.java">
+</file>
+<file name="src/main/java/com/perihelionApi/common/ErrorResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/common/NotFoundException.java">
+</file>
+<file name="src/main/java/com/perihelionApi/common/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/TaskController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/TaskRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/TaskRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/TaskResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/Task.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/TaskService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/task/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/gradesummary/GradeHistoryEntry.java">
+</file>
+<file name="src/main/java/com/perihelionApi/gradesummary/GradeSummaryResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/gradesummary/CourseGradeSummaryResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/gradesummary/GradeSummaryController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/gradesummary/GradeSummaryService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/gradesummary/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/SubmissionResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/Submission.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/SubmissionController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/GradeRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/SubmissionService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/SubmissionRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/SubmissionRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/submission/package-info.java">
+</file>
+</checkstyle>

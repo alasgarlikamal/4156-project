@@ -2,10 +2,10 @@
 
 A Java/Spring Boot REST service backed by SQLite. The current MVP supports CRUD
 for courses, enrollments, coursework, submissions, work plans, tasks, and weekly
-course sessions, plus an iCalendar (`.ics`) export of a course's sessions
-(36 operations), including manual submission grade recording. Workload analysis,
-automatic work-plan generation, progress analysis, and Google Calendar
-integration are planned features. No
+course sessions, plus an iCalendar (`.ics`) export of a course's sessions,
+manual submission grade recording, grade summaries, and automatic work-plan
+generation (39 operations). Workload analysis, progress analysis, and Google
+Calendar integration are planned features. No
 authentication is configured.
 
 ## Team
@@ -57,6 +57,9 @@ fields, validation, status codes, call order, and valid/invalid usage scenarios.
 Each resource supports POST and GET on its base path, and GET, PUT, and DELETE
 on `/{id}`. Course sessions support PUT and DELETE on `/{sessionId}`, and
 `GET /api/courses/{courseId}/calendar.ics` exports them as calendar events.
+`POST /api/enrollments/{enrollmentId}/work-plan` generates a work plan by
+splitting the enrollment's coursework into tasks spread over the days before
+each deadline.
 Create a course before its coursework and enrollments, then a work
 plan before its tasks. Delete dependent records first; there are no cascading
 deletes. Field rules, ordering, and 409 cases are in the API reference.
@@ -104,15 +107,19 @@ database, and the shared setup is in
 | Coverage HTML | `target/site/jacoco/index.html` |
 | Coverage XML / CSV | `target/site/jacoco/jacoco.xml` / `jacoco.csv` |
 
+**Style checker report:** the Checkstyle report for this release is committed in
+[docs/reports/checkstyle/](docs/reports/checkstyle/) (`checkstyle.html`,
+`checkstyle-result.xml`): 71 files checked, 0 violations. Regenerate it with
+`./mvnw checkstyle:checkstyle` (output in `target/reports/checkstyle.html`).
+
 The minimum required branch coverage is 55%; the current test suite reaches
-**89.6% branch coverage** (95 of 106 branches).
+**95.3% branch coverage** (181 of 190 branches).
 
-![JaCoCo coverage report showing 89.6% branch coverage](docs/images/coverage-report.png)
+![JaCoCo coverage report showing 95% branch coverage](docs/images/coverage-report.png)
 
-API testing revealed **4 open bugs** that will be addressed: deleting a course
-that still has coursework or course sessions, and creating or moving a course
-session onto an occupied time slot, return a server error instead of 409. The
-matching API tests are marked `@Disabled("Known bug: ...")` until they are fixed.
+The 4 bugs found by API testing (deleting a course that still has coursework or
+sessions, and creating or moving a course session onto an occupied time slot,
+returned 500) are fixed and now return 409; their API tests are enabled.
 
 ## Third-party software
 
@@ -135,5 +142,18 @@ Tasks and individual contributions are tracked on our
 
 ## AI Usage
 
-AI was used for the development of this project. We track the model and number
-of tokens at the top of files generated with the help of AI.
+Files written or edited with AI help have an `AI usage:` comment at the top
+naming the tool/model and the token or credit count where available. All AI
+output was reviewed and tested by the team member who committed it. The prompts
+below are reconstructed from memory, not copied verbatim.
+
+| Feature | Tool / model | Prompt |
+| --- | --- | --- |
+| Course, Enrollment CRUD + unit tests | Grok 4.7 | "Using our `schema.sql` for `course` and `enrollment`, write the entity, repository, service and controller for each in Spring Boot. Keep business rules in the service, not the controller. `termStart` must be before `termEnd`, a blank course code should be stored as null, and one learner can only be enrolled once per course (409). Refuse to delete a course that still has enrollments instead of cascading. Follow our `checkstyle.xml` (80-char lines, Javadoc on public members). Then write Mockito unit tests for the services that mock the repositories." |
+| Coursework, Submission, Task, Work plan CRUD + tests | Grok 4.7 | "Follow the same structure as our Course/Enrollment code. Return 409 when a submission's coursework belongs to a different course than its enrollment, and when a task's target date is outside its work plan's range. Block deletes while dependent records exist, since we chose not to cascade. Add list filters as optional query params combined with AND." |
+| Course sessions, calendar export + tests | GitHub Copilot | "Add weekly meeting times nested under a course (`/api/courses/{courseId}/sessions`), with weekday as ISO 1–7 and end time after start time. Then export the sessions as an RFC 5545 `.ics` file with one event per matching weekday in the term. Times are New York local time, so convert to UTC with daylight saving applied." |
+| Grade summaries | OpenAI Codex (GPT-6) | "Add a read-only grade summary for a course and for an enrollment over a `from`/`to` date range, using the submissions that have a grade. Reject a reversed or malformed range with 400." |
+| Manual grade recording | OpenAI GPT-6.2 | "Add `PUT /submissions/{id}/grade` that only changes the grade (0–100) and leaves the other submission fields untouched." |
+| Work plan generation + tests | Fable 5.2 | "Given an enrollment, a date range and available hours per day, split each coursework's remaining (not yet planned) effort into tasks on the days before its deadline, at most 2 hours per session. Never exceed the daily hours, and store the plan and its tasks together." |
+| API tests (`*ApiTest`) | Claude Opus 5.5 | "Write end-to-end API tests for each resource from our `docs/api.md`, using `@SpringBootTest` + MockMvc with an in-memory database and nothing mocked. Cover the success case, every 400/404/409 case in the docs, and check that a failed request changes nothing." |
+| Bug fixes, `CourseSessionServiceTest` | Claude Code (Opus 5.5) | "Our 4 disabled API tests return 500 instead of 409 (deleting a course with coursework/sessions, duplicate session slot). Check for these cases in the service and throw `ConflictException`, re-enable the tests, and add unit tests for `CourseSessionService`." |
