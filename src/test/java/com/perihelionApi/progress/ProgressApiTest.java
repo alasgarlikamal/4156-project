@@ -1,0 +1,120 @@
+/* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+package com.perihelionApi.progress;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.convention.TestBean;
+
+import com.perihelionApi.ApiTestSupport;
+
+/** Integration tests for the academic progress report. */
+class ProgressApiTest extends ApiTestSupport {
+
+    @TestBean(methodName = "fixedClock")
+    private Clock progressClock;
+
+    static Clock fixedClock() {
+        return Clock.fixed(Instant.parse("2026-11-16T12:00:00Z"),
+                ZoneOffset.UTC);
+    }
+
+    @Test
+    void combinesCompletionGradeTrendAndRemainingWorkload() throws Exception {
+        long course = createCourse();
+        long enrollment = createEnrollment(course);
+        long early = createCoursework(course, "ASSIGNMENT",
+                "2026-11-01T00:00:00Z");
+        long midpoint = createCoursework(course, "ASSIGNMENT",
+                "2026-11-15T00:00:00Z");
+        long late = createCoursework(course, "ASSIGNMENT",
+                "2026-11-16T00:00:00Z");
+        long missing = createCoursework(course, "ASSIGNMENT",
+                "2026-11-16T12:00:00Z");
+        createCoursework(course, "ASSIGNMENT", "2026-11-30T23:59:59Z");
+        createCoursework(course, "ASSIGNMENT", "2026-12-01T00:00:00Z");
+        createSubmission(createEnrollment(course), missing);
+
+        recordGrade(submitAt(enrollment, early, "2026-11-01T00:00:00Z"), 0);
+        recordGrade(createSubmission(enrollment, midpoint), 80);
+        long lateSubmission = submitAt(enrollment, late,
+                "2026-11-16T00:00:01Z");
+        recordGrade(lateSubmission, 90);
+
+        String path = "/api/enrollments/" + enrollment
+                + "/progress?from=2026-11-01&to=2026-11-30";
+        mvc().perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrollmentId").value(enrollment))
+                .andExpect(jsonPath("$.itemsDue").value(5))
+                .andExpect(jsonPath("$.itemsWithElapsedDeadlines").value(4))
+                .andExpect(jsonPath("$.onTimeSubmissionCount").value(2))
+                .andExpect(jsonPath("$.onTimeCompletionRate").value(0.5))
+                .andExpect(jsonPath("$.averageGradePercentage").value(56.67))
+                .andExpect(jsonPath("$.gradeChangePercentagePoints").value(50))
+                .andExpect(jsonPath("$.weeklyWorkload.length()").value(6))
+                .andExpect(jsonPath("$.weeklyWorkload[0].score").value(0))
+                .andExpect(jsonPath("$.hardestWeek.weekStart")
+                        .value("2026-11-16"))
+                .andExpect(jsonPath("$.hardestWeek.score").value(3));
+
+        recordGrade(lateSubmission, 75);
+        mvc().perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.averageGradePercentage").value(51.67))
+                .andExpect(jsonPath("$.gradeChangePercentagePoints").value(35));
+    }
+
+    @Test
+    void returnsNullForUnavailableMetrics() throws Exception {
+        long course = createCourse();
+        long enrollment = createEnrollment(course);
+        long item = createCoursework(course, "ASSIGNMENT",
+                "2026-11-16T13:00:00Z");
+        recordGrade(createSubmission(enrollment, item), 50);
+        String path = "/api/enrollments/" + enrollment + "/progress";
+        mvc().perform(get(path + "?from=2026-11-16&to=2026-11-16"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemsDue").value(1))
+                .andExpect(jsonPath("$.itemsWithElapsedDeadlines").value(0))
+                .andExpect(jsonPath("$.onTimeCompletionRate").doesNotExist())
+                .andExpect(jsonPath("$.averageGradePercentage").value(50))
+                .andExpect(jsonPath("$.gradeChangePercentagePoints")
+                        .doesNotExist())
+                .andExpect(jsonPath("$.hardestWeek").doesNotExist());
+        mvc().perform(get(path + "?from=2026-11-17&to=2026-11-18"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemsDue").value(0))
+                .andExpect(jsonPath("$.averageGradePercentage")
+                        .doesNotExist());
+    }
+
+    @Test
+    void validatesRangeAndEnrollment() throws Exception {
+        String path = "/api/enrollments/" + UNKNOWN_ID + "/progress";
+        mvc().perform(get(path + "?from=2026-11-01&to=2026-11-30"))
+                .andExpect(status().isNotFound());
+        mvc().perform(get(path + "?from=2026-11-01"))
+                .andExpect(status().isBadRequest());
+        mvc().perform(get(path + "?from=2026-11-31&to=2026-11-30"))
+                .andExpect(status().isBadRequest());
+        mvc().perform(get(path + "?from=2026-11-30&to=2026-11-01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private long submitAt(final long enrollment, final long coursework,
+            final String timestamp) throws Exception {
+        return idOf(postJson("/api/submissions",
+                submissionJson(enrollment, coursework, timestamp)));
+    }
+
+    private void recordGrade(final long submission, final int grade)
+            throws Exception {
+        putJson("/api/submissions/" + submission + "/grade",
+                "{\"grade\":" + grade + "}").andExpect(status().isOk());
+    }
+}
