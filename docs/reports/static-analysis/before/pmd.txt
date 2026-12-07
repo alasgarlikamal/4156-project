@@ -1,0 +1,21 @@
+src/main/java/com/perihelionApi/common/BadRequestException.java:7:	MissingSerialVersionUID:	Classes implementing Serializable should set a serialVersionUID
+src/main/java/com/perihelionApi/common/ConflictException.java:6:	MissingSerialVersionUID:	Classes implementing Serializable should set a serialVersionUID
+src/main/java/com/perihelionApi/common/GlobalExceptionHandler.java:31:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/common/NotFoundException.java:6:	MissingSerialVersionUID:	Classes implementing Serializable should set a serialVersionUID
+src/main/java/com/perihelionApi/coursesession/CourseCalendarExporter.java:109:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/coursesession/CourseCalendarExporter.java:112:	AvoidLiteralsInIfCondition:	Avoid using literals in if statements
+src/main/java/com/perihelionApi/coursesession/CourseCalendarExporter.java:118:	AvoidReassigningLoopVariables:	Avoid reassigning the loop control variable 'offset'
+src/main/java/com/perihelionApi/gradesummary/GradeSummaryController.java:40:	AvoidDuplicateLiterals:	The String literal "uuuu-MM-dd" appears 4 times in this file; the first occurrence is on line 40
+src/main/java/com/perihelionApi/workload/WorkloadService.java:133:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workload/WorkloadService.java:136:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workload/WorkloadService.java:143:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workload/WorkloadService.java:181:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workload/WorkloadService.java:201:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:128:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:209:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:216:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:234:	AvoidLiteralsInIfCondition:	Avoid using literals in if statements
+src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:30:	BigIntegerInstantiation:	Don't create instances of already existing BigInteger and BigDecimal (ZERO, ONE, TEN)
+src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:102:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:104:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:137:	UseVarargs:	Consider using varargs for methods or constructors which take an array the last parameter.
