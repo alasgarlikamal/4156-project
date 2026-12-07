@@ -1,5 +1,6 @@
 /*
     AI usage: Submission API Tests: Opus 5.5, ~113K tokens
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.submission;
 
@@ -26,6 +27,9 @@ import com.perihelionApi.ApiTestSupport;
  * <p>Each test creates its own courses, enrollments, coursework and
  * submissions over HTTP, so no test depends on another test, on the order
  * the tests run in, or on the rows already in the database.
+ *
+ * <p>Reuse: the tests repeat cases of {@link SubmissionControllerTest} and
+ * {@link SubmissionServiceTest} with the real service, repositories and SQLite.
  */
 @DisplayName("Submissions API")
 class SubmissionApiTest extends ApiTestSupport {
@@ -117,14 +121,29 @@ class SubmissionApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.submittedAt").value(submittedAt));
     }
 
-    /** Tests for POST /api/submissions, which records a submission. */
+    /**
+     * Tests for POST /api/submissions, which records a submission.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>Body: B1 enrollmentId and courseworkId present (valid); B2 a
+     *     required id missing; B3 not JSON (both invalid).</li>
+     * <li>enrollmentId: N1 existing (valid); N2 unknown (invalid).</li>
+     * <li>courseworkId: C1 of the enrollment's course (valid); C2 unknown;
+     *     C3 of another course (both invalid).</li>
+     * <li>Stored submission of the same enrollment and coursework: D1
+     *     none (valid); D2 one (invalid).</li>
+     * <li>submittedAt: T1 an ISO-8601 instant; T2 left out (both valid);
+     *     T3 any other text (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("POST /api/submissions")
     class Create {
 
         @Test
-        @DisplayName("valid request with submittedAt returns 201 with all "
-                + "fields")
+        @DisplayName("B1 N1 C1 D1 T1: valid request with submittedAt "
+                + "returns 201 with all fields")
         void validRequestReturns201() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -144,7 +163,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("omitted submittedAt is filled in by the server")
+        @DisplayName("T2: omitted submittedAt is filled in by the server")
         void omittedSubmittedAtIsFilledIn() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -163,7 +182,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown enrollment returns 404")
+        @DisplayName("N2: unknown enrollment returns 404")
         void unknownEnrollmentReturns404() throws Exception {
             long courseworkId = createCoursework(createCourse());
             String body =
@@ -177,7 +196,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("courseworkId that does not exist returns 404")
+        @DisplayName("C2: courseworkId that does not exist returns 404")
         void unknownCourseworkReturns404() throws Exception {
             long enrollmentId = createEnrollment(createCourse());
             String body =
@@ -191,7 +210,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("coursework from another course returns 409")
+        @DisplayName("C3: coursework from another course returns 409")
         void courseworkFromOtherCourseReturns409() throws Exception {
             long enrollmentId = createEnrollment(createCourse());
             long otherWork = createCoursework(createCourse());
@@ -205,8 +224,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("same enrollment and coursework twice returns 409, even "
-                + "with another submittedAt")
+        @DisplayName("D2: same enrollment and coursework twice returns 409, "
+                + "even with another submittedAt")
         void duplicateReturns409() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -221,7 +240,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("missing courseworkId returns 400 naming that field")
+        @DisplayName("B2: missing courseworkId returns 400 naming that field")
         void missingCourseworkIdReturns400() throws Exception {
             long enrollmentId = createEnrollment(createCourse());
             String body = "{\"enrollmentId\": " + enrollmentId
@@ -234,16 +253,41 @@ class SubmissionApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.fieldErrors.courseworkId")
                             .value(MUST_NOT_BE_NULL));
         }
+
+        @Test
+        @DisplayName("B3 T3: malformed body or submittedAt returns 400")
+        void unreadableBodyReturns400() throws Exception {
+            long courseId = createCourse();
+            String badTime = submissionJson(createEnrollment(courseId),
+                    createCoursework(courseId), "yesterday");
+
+            for (String body : new String[] {"{not json", badTime}) {
+                postJson(PATH, body)
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value("Malformed request body"));
+            }
+        }
     }
 
-    /** Tests for GET /api/submissions, with and without filters. */
+    /**
+     * Tests for GET /api/submissions, with its filters.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>enrollmentId: L1 an enrollment's id (valid); L2 not a number
+     *     (invalid).</li>
+     * <li>courseworkId: Q1 not sent; Q2 a coursework's id (both valid);
+     *     Q3 not a number (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/submissions")
     class ListSubmissions {
 
         @Test
-        @DisplayName("enrollmentId filter returns only that enrollment's "
-                + "submissions")
+        @DisplayName("L1 Q1: enrollmentId filter returns only that "
+                + "enrollment's submissions")
         void enrollmentIdFilterReturnsOnlyThatEnrollment() throws Exception {
             long courseId = createCourse();
             long enrollmentA = createEnrollment(courseId);
@@ -264,8 +308,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("enrollmentId and courseworkId together must both "
-                + "match")
+        @DisplayName("L1 Q2: enrollmentId and courseworkId together must "
+                + "both match")
         void bothFiltersAreCombinedWithAnd() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -287,15 +331,36 @@ class SubmissionApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$[*].id",
                             not(hasItem(jsonInt(otherEnrollment)))));
         }
+
+        @Test
+        @DisplayName("L2 Q3: an enrollmentId or a courseworkId that is not "
+                + "a number returns 400")
+        void invalidFilterValuesReturn400() throws Exception {
+            for (String filter : new String[] {"enrollmentId",
+                    "courseworkId"}) {
+                mvc().perform(get(PATH).param(filter, "abc"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value("Invalid value for " + filter));
+            }
+        }
     }
 
-    /** Tests for GET /api/submissions/{id}, which reads one submission. */
+    /**
+     * Tests for GET /api/submissions/{id}, which reads one submission.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: G1 an existing submission (valid); G2 unknown; G3 not a
+     *     number (both invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/submissions/{id}")
     class GetById {
 
         @Test
-        @DisplayName("existing submission returns 200 with its fields")
+        @DisplayName("G1: existing submission returns 200 with its fields")
         void existingSubmissionReturns200() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -312,7 +377,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that does not exist returns 404")
+        @DisplayName("G2: id that does not exist returns 404")
         void unknownIdReturns404() throws Exception {
             ResultActions result = getSubmission(UNKNOWN_ID);
 
@@ -322,7 +387,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that is not a number returns 400")
+        @DisplayName("G3: id that is not a number returns 400")
         void invalidIdReturns400() throws Exception {
             ResultActions result = mvc().perform(get(PATH + "/abc"));
 
@@ -332,14 +397,27 @@ class SubmissionApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for PUT /api/submissions/{id}, which replaces the fields. */
+    /**
+     * Tests for PUT /api/submissions/{id}, which replaces the fields.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: U1 an existing submission (valid); U2 unknown (invalid).</li>
+     * <li>enrollmentId: V1 the stored enrollment; V2 another enrollment of
+     *     the same course (both valid); V3 unknown (invalid).</li>
+     * <li>courseworkId: W1 the stored coursework; W2 other coursework of
+     *     the same course (both valid); W3 unknown; W4 of another course;
+     *     W5 already submitted by the enrollment (all invalid).</li>
+     * <li>submittedAt: S1 an ISO-8601 instant; S2 left out (all valid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("PUT /api/submissions/{id}")
     class Update {
 
         @Test
-        @DisplayName("changing coursework and submittedAt returns 200 and is "
-                + "stored")
+        @DisplayName("U1 V1 W2 S1: changing coursework and submittedAt "
+                + "returns 200 and is stored")
         void changeCourseworkAndTimeReturns200() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -359,7 +437,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("omitted submittedAt keeps the stored value")
+        @DisplayName("U1 V1 W2 S2: omitted submittedAt keeps the stored "
+                + "value")
         void omittedSubmittedAtKeepsStoredValue() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -377,7 +456,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown submission returns 404")
+        @DisplayName("U2: unknown submission returns 404")
         void unknownSubmissionReturns404() throws Exception {
             long courseId = createCourse();
             String body = submissionJson(createEnrollment(courseId),
@@ -391,7 +470,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown enrollment returns 404 and changes nothing")
+        @DisplayName("U1 V3: unknown enrollment returns 404 and changes "
+                + "nothing")
         void unknownEnrollmentReturns404() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -408,8 +488,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("courseworkId that does not exist returns 404 and "
-                + "changes nothing")
+        @DisplayName("U1 W3: courseworkId that does not exist returns 404 "
+                + "and changes nothing")
         void unknownCourseworkReturns404() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -426,8 +506,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("coursework from another course returns 409 and "
-                + "changes nothing")
+        @DisplayName("U1 W4: coursework from another course returns 409 "
+                + "and changes nothing")
         void courseworkFromOtherCourseReturns409() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -444,8 +524,8 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("changing to another submission's enrollment and "
-                + "coursework returns 409 and changes nothing")
+        @DisplayName("U1 W5: changing to another submission's enrollment "
+                + "and coursework returns 409 and changes nothing")
         void duplicateReturns409() throws Exception {
             long courseId = createCourse();
             long enrollmentId = createEnrollment(courseId);
@@ -461,15 +541,43 @@ class SubmissionApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(DUPLICATE));
             assertStored(id, enrollmentId, courseworkId, SUBMITTED_AT);
         }
+
+        @Test
+        @DisplayName("U1 V2 W1 S2: changing the enrollment returns 200 and "
+                + "is stored")
+        void changeEnrollmentReturns200() throws Exception {
+            long courseId = createCourse();
+            long courseworkId = createCoursework(courseId);
+            long id = createSubmission(createEnrollment(courseId),
+                    courseworkId);
+            long newEnrollment = createEnrollment(courseId);
+
+            ResultActions result = putJson(pathOf(id),
+                    submissionJson(newEnrollment, courseworkId, null));
+
+            result.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(id))
+                    .andExpect(jsonPath("$.enrollmentId")
+                            .value(newEnrollment));
+            assertStored(id, newEnrollment, courseworkId, SUBMITTED_AT);
+        }
     }
 
-    /** Tests for DELETE /api/submissions/{id}. */
+    /**
+     * Tests for DELETE /api/submissions/{id}.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: X1 an existing submission (valid); X2 unknown (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("DELETE /api/submissions/{id}")
     class Delete {
 
         @Test
-        @DisplayName("existing submission returns 204, then GET returns 404")
+        @DisplayName("X1: existing submission returns 204, then GET returns "
+                + "404")
         void existingSubmissionReturns204() throws Exception {
             long courseId = createCourse();
             long id = createSubmission(createEnrollment(courseId),
@@ -485,7 +593,7 @@ class SubmissionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown submission returns 404")
+        @DisplayName("X2: unknown submission returns 404")
         void unknownSubmissionReturns404() throws Exception {
             ResultActions result = mvc().perform(delete(pathOf(UNKNOWN_ID)));
 
