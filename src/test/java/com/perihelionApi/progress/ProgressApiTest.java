@@ -1,4 +1,6 @@
 /* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis regression tests: Fable 5.2, token count
+   unavailable */
 package com.perihelionApi.progress;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -104,6 +106,26 @@ class ProgressApiTest extends ApiTestSupport {
                 .andExpect(status().isBadRequest());
         mvc().perform(get(path + "?from=2026-11-30&to=2026-11-01"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // Static analysis finding AI-2: a range of any length was accepted, and
+    // a far-future year ended in a 500. Partitions of the range length: 366
+    // days, on the limit (valid); 367 days, just over it (invalid); a year
+    // far outside the calendar (invalid).
+    @Test
+    void limitsTheRangeTo366Days() throws Exception {
+        String path = "/api/enrollments/" + createEnrollment(createCourse())
+                + "/progress";
+        mvc().perform(get(path).param("from", "2026-01-01")
+                .param("to", "2027-01-01"))
+                .andExpect(status().isOk());
+        for (String to : new String[] {"2027-01-02", "+999999999-12-31"}) {
+            mvc().perform(get(path).param("from", "2026-01-01")
+                    .param("to", to))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "range must not cover more than 366 days"));
+        }
     }
 
     private long submitAt(final long enrollment, final long coursework,

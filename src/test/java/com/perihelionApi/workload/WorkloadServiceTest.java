@@ -1,4 +1,6 @@
 /* copilot wrote this file, 81k tokens */
+/* AI usage: Static analysis regression tests: Fable 5.2, token count
+   unavailable */
 package com.perihelionApi.workload;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -131,6 +133,29 @@ class WorkloadServiceTest {
                 LocalDate.parse("2026-09-07")));
 
         verify(enrollmentRepository, never()).findById(1L);
+    }
+
+    // Static analysis finding AI-2: the range had no upper limit, so one
+    // request could build an unbounded number of weeks. Partitions of the
+    // range length: 367 days, just over the limit (invalid); 366 days, on
+    // the limit (valid).
+    @Test
+    void analyzeRejectsRangeOver366DaysBeforeLoadingEnrollment() {
+        assertThrows(BadRequestException.class, () -> workloadService.analyze(
+                1L, LocalDate.parse("2026-01-01"),
+                LocalDate.parse("2027-01-02")));
+
+        verify(enrollmentRepository, never()).findById(1L);
+    }
+
+    @Test
+    void analyzeAcceptsRangeOfExactly366Days() {
+        stubData(enrollment(), List.of(), List.of(), List.of());
+
+        WorkloadResponse response = workloadService.analyze(1L,
+                LocalDate.parse("2026-01-01"), LocalDate.parse("2027-01-01"));
+
+        assertEquals(53, response.weeks().size());
     }
 
     private void stubData(final Enrollment enrollment,

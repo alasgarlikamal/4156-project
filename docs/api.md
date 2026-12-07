@@ -49,8 +49,8 @@ resource-specific errors follow the table.
 | GET | `/enrollments` | Optional `courseId`, `learnerRef` | 200, enrollment array | 400 invalid parameters |
 | GET | `/enrollments/{id}` | Enrollment ID | 200, enrollment object | 404 missing enrollment |
 | GET | `/enrollments/{id}/grade-summary` | Required `from`, `to` | 200, enrollment grade summary | 400 invalid dates; 404 missing enrollment |
-| GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 invalid or reversed dates; 404 missing enrollment |
-| GET | `/enrollments/{id}/progress?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, academic progress report | 400 missing, invalid, or reversed dates; 404 missing enrollment |
+| GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 missing, invalid, or reversed dates, or a range over 366 days; 404 missing enrollment |
+| GET | `/enrollments/{id}/progress?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, academic progress report | 400 missing, invalid, or reversed dates, or a range over 366 days; 404 missing enrollment |
 | POST | `/enrollments/{id}/work-plan` | Work plan generation body | 201, generated work plan with its tasks | 400 invalid body; 404 missing enrollment |
 | PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair |
 | DELETE | `/enrollments/{id}` | Enrollment ID | 204, empty body | 404 missing enrollment; 409 dependent submissions or work plans |
@@ -156,7 +156,9 @@ with AND; results are ordered by ID. Submissions and work plans must be removed
 before deleting an enrollment.
 
 `GET /enrollments/{id}/workload` requires inclusive `from` and `to` dates in
-`YYYY-MM-DD` format, with `from` on or before `to`. Results include every
+`YYYY-MM-DD` format, with `from` on or before `to`. The range may cover at
+most 366 days, counting both dates; a longer one returns 400 `range must not
+cover more than 366 days`. Results include every
 Monday-to-Sunday week overlapping the requested dates; items are included only
 when their task target date or coursework deadline falls inside the requested
 range. Coursework timestamps are grouped by their UTC date. Submitted
@@ -174,7 +176,8 @@ week is null when all weekly scores are zero.
 
 `GET /api/enrollments/{id}/progress?from=2026-11-01&to=2026-11-30`
 returns a live report for one enrollment. Both dates are required in
-`YYYY-MM-DD` format, and the range includes both UTC calendar dates.
+`YYYY-MM-DD` format, and the range includes both UTC calendar dates. It may
+cover at most 366 days, the same limit as the workload analysis.
 
 - `enrollmentId`, `from`, and `to` identify the report.
 - `itemsDue` counts all coursework deadlines in the window.

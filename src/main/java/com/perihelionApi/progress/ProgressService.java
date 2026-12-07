@@ -1,4 +1,5 @@
 /* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
 package com.perihelionApi.progress;
 
 import java.math.BigDecimal;
@@ -15,7 +16,6 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.perihelionApi.common.BadRequestException;
 import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.coursework.Coursework;
 import com.perihelionApi.coursework.CourseworkRepository;
@@ -83,9 +83,7 @@ public class ProgressService {
      */
     public ProgressResponse analyze(final Long enrollmentId,
             final LocalDate from, final LocalDate to) {
-        if (from.isAfter(to)) {
-            throw new BadRequestException("from must be on or before to");
-        }
+        WorkloadService.requireValidRange(from, to);
         Instant now = clock.instant();
         Long courseId = enrollmentRepository.findById(enrollmentId)
                 .orElseThrow(() -> new NotFoundException(
