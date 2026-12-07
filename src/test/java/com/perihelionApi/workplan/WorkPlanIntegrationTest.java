@@ -1,5 +1,6 @@
 /*
     AI usage: Work plan tests: Grok 4.7, ~238K tokens
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.workplan;
 
@@ -13,6 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +34,20 @@ import com.perihelionApi.task.TaskRequest;
 import com.perihelionApi.task.TaskResponse;
 import com.perihelionApi.task.TaskService;
 
+/**
+ * Integration test for work plans and their tasks with nothing mocked.
+ *
+ * <p>Internal integration: {@link WorkPlanService} and {@link TaskService}
+ * with their repositories, and the delete rules of
+ * {@link CourseworkService} and {@link EnrollmentService}.
+ *
+ * <p>External integration: the SQLite database, through Spring Data JPA
+ * and Hibernate.
+ *
+ * <p>Reuse: the test repeats cases of {@link WorkPlanServiceTest},
+ * {@code TaskServiceTest}, {@code CourseworkServiceTest} and
+ * {@code EnrollmentServiceTest} with the real repositories in place of mocks.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -51,6 +67,7 @@ class WorkPlanIntegrationTest {
     private TaskService taskService;
 
     @Test
+    @DisplayName("work plans and tasks are stored and their rules hold")
     void plansAndTasksRoundTripWithCrossEntityRules() {
         Long courseId = courseService.create(new CourseRequest(null, "Software Engineering",
                 LocalDate.of(2026, 9, 1), LocalDate.of(2026, 12, 20))).id();
