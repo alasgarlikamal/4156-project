@@ -59,6 +59,10 @@ class CourseworkApiTest extends ApiTestSupport {
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
 
+    /** Field error for more than 10000 effort hours. */
+    private static final String EFFORT_TOO_LARGE =
+            "must be less than or equal to 10000.0";
+
     /** Message when dependents hold coursework in its course. */
     private static final String COURSE_LOCKED = "Coursework course cannot "
             + "change while submissions or tasks exist";
@@ -385,6 +389,53 @@ class CourseworkApiTest extends ApiTestSupport {
             result.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value(COURSE_NOT_FOUND));
             assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
+    }
+
+    /**
+     * Tests for the effort limit, finding AI-1 of the static analysis after
+     * run: any number was accepted, and one beyond the range of a double was
+     * stored as infinity, after which every read of the row ended in a 500.
+     * Partitions of estimatedEffortHours: 10000, on the limit (valid);
+     * 10000.01, just over it (invalid); 1e400, beyond a double (invalid).
+     */
+    @Nested
+    @DisplayName("POST /api/coursework effort limit")
+    class EffortLimit {
+
+        @Test
+        @DisplayName("10000 hours is accepted and read back")
+        void effortOnTheLimitIsStored() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+
+            ResultActions result = postJson(PATH, courseworkJson(courseId,
+                    ASSIGNMENT, title, DEADLINE, "10000"));
+
+            result.andExpect(status().isCreated());
+            assertStored(idOf(result), courseId, ASSIGNMENT, title, DEADLINE,
+                    10000);
+        }
+
+        @Test
+        @DisplayName("more than 10000 hours returns 400 and stores nothing")
+        void effortOverTheLimitReturns400() throws Exception {
+            long courseId = createCourse();
+
+            for (String hours : new String[] {"10000.01", "1e400"}) {
+                postJson(PATH, courseworkJson(courseId, ASSIGNMENT,
+                        unique("Work"), DEADLINE, hours))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value(VALIDATION_FAILED))
+                        .andExpect(jsonPath(
+                                "$.fieldErrors.estimatedEffortHours")
+                                .value(EFFORT_TOO_LARGE));
+            }
+            mvc().perform(get(PATH)
+                    .param("courseId", String.valueOf(courseId)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
         }
     }
 

@@ -1,5 +1,7 @@
 /*
     AI usage: Task API Tests: Opus 5.5, ~142K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.task;
 
@@ -410,6 +412,44 @@ class TaskApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
                     .andExpect(jsonPath("$.fieldErrors.title")
                             .value(MUST_NOT_BE_BLANK));
+        }
+
+        // Finding AI-1 of the static analysis after run: hours had no
+        // upper limit, and a number beyond the range of a double made the
+        // stored task unreadable. Partitions of estimatedWorkHours: 10000,
+        // on the limit (valid); 10000.01 and 1e400, over it (invalid).
+        @Test
+        @DisplayName("10000 estimated hours returns 201")
+        void hoursOnTheLimitReturn201() throws Exception {
+            Chain chain = createChain();
+
+            ResultActions result = postJson(PATH,
+                    taskJsonWith("estimatedWorkHours", "10000", chain));
+
+            result.andExpect(status().isCreated());
+            getTask(idOf(result)).andExpect(status().isOk())
+                    .andExpect(hoursAre(10000));
+        }
+
+        @Test
+        @DisplayName("more than 10000 estimated hours returns 400 and "
+                + "stores nothing")
+        void hoursOverTheLimitReturn400() throws Exception {
+            Chain chain = createChain();
+
+            for (String hours : new String[] {"10000.01", "1e400"}) {
+                postJson(PATH,
+                        taskJsonWith("estimatedWorkHours", hours, chain))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value(VALIDATION_FAILED))
+                        .andExpect(jsonPath(
+                                "$.fieldErrors.estimatedWorkHours")
+                                .value("must be less than or equal to 10000.0"));
+            }
+            listBy("workPlanId", chain.workPlanId())
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
         }
 
         @ParameterizedTest(name = "unknown {0}")
