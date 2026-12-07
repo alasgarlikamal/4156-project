@@ -171,6 +171,38 @@ class ClientRequestFilterTest {
         verifyNoInteractions(service);
     }
 
+    // Found by the re-check of finding AI-3: decoding the path to decide
+    // whether it is an API path threw on a malformed escape in a path
+    // parameter, before the header check and outside the request log.
+    @Test
+    void checksTheHeaderWhenThePathCannotBeDecoded() throws Exception {
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("GET", "/api/courses;x=%zz");
+        request.addHeader("X-Client-Id", "not-a-uuid");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(chain.getRequest()).isNull();
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void logsARequestWhosePathCannotBeDecoded() throws Exception {
+        UUID clientId = UUID.randomUUID();
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("GET", "/api/courses;x=%zz");
+        request.addHeader("X-Client-Id", clientId.toString());
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        verify(service).record(clientId.toString(), "GET",
+                "/api/courses;x=%zz", 200);
+    }
+
     @Test
     void rejectsMalformedClientIdWithoutCallingChain() throws Exception {
         MockHttpServletRequest request =

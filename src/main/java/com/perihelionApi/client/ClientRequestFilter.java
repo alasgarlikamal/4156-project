@@ -48,7 +48,14 @@ public final class ClientRequestFilter extends OncePerRequestFilter {
         if (HttpMethod.OPTIONS.matches(request.getMethod())) {
             return true;
         }
-        return !matchedPath(request).startsWith("/api/");
+        try {
+            return !matchedPath(request).startsWith("/api/");
+        } catch (IllegalArgumentException exception) {
+            // A path that cannot be decoded, such as /api/courses;x=%zz,
+            // cannot be shown to lie outside the API. It is checked and
+            // logged like any other API request.
+            return false;
+        }
     }
 
     // The path as Spring MVC matches it: percent-decoded and without ";"
