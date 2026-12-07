@@ -1,4 +1,5 @@
 // Wrote file with github copilot used 7.5 credits
+// AI usage: Test partition documentation: Fable 5.2, token count unavailable
 package com.perihelionApi.coursesession;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -9,6 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,9 +21,22 @@ import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.course.CourseRequest;
 import com.perihelionApi.course.CourseService;
 
+/**
+ * Internal integration: {@link CourseSessionService} with the real
+ * {@link CourseCalendarExporter}, {@link CourseSessionRepository} and
+ * {@code CourseRepository}. The courses are created through
+ * {@link CourseService}.
+ *
+ * <p>External integration: the SQLite database, through Spring Data JPA
+ * and Hibernate.
+ *
+ * <p>Reuse: both tests repeat cases of {@link CourseSessionServiceTest}
+ * with the real repositories in place of its mocks.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
+@DisplayName("Course sessions with the real service and SQLite")
 class CourseSessionIntegrationTest {
 
     @Autowired
@@ -31,6 +46,7 @@ class CourseSessionIntegrationTest {
     private CourseService courseService;
 
     @Test
+    @DisplayName("sessions are stored, listed, exported, updated and deleted")
     void persistsListsUpdatesDeletesAndExportsCourseSessions() {
         Long courseId = courseService.create(new CourseRequest("COMS W4156",
                 "Software Engineering", LocalDate.of(2026, 11, 2),
@@ -63,6 +79,7 @@ class CourseSessionIntegrationTest {
     }
 
     @Test
+    @DisplayName("updating a session of another course is rejected")
     void rejectsUpdatingSessionOwnedByAnotherCourse() {
         Long ownerCourseId = courseService.create(new CourseRequest(
                 "COMS W4156", "Software Engineering",
