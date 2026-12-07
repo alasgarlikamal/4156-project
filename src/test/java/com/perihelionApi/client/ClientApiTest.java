@@ -1,5 +1,7 @@
 /*
     AI usage: Client request tracking tests: Opus 5.5, ~180K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.client;
 
@@ -13,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.net.URI;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,9 @@ import com.perihelionApi.ApiTestSupport;
 class ClientApiTest extends ApiTestSupport {
 
     private static final String HEADER = "X-Client-Id";
+
+    private static final String[] DISGUISED_PATHS =
+            {"/api;x=1/courses", "/%61pi/courses"};
 
     @Test
     void eachClientSeesOnlyItsOwnRequests() throws Exception {
@@ -96,6 +102,33 @@ class ClientApiTest extends ApiTestSupport {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")
                         .value("Invalid X-Client-Id header"));
+    }
+
+    // Finding AI-3 of the static analysis after run: the filter looked at
+    // the raw URI, so a path that still reaches the API, with a ";"
+    // parameter or a percent-encoded letter, skipped the header check and
+    // the request log.
+    @Test
+    void malformedHeaderIsRejectedOnDisguisedApiPaths() throws Exception {
+        for (String uri : DISGUISED_PATHS) {
+            mvc().perform(get(URI.create(uri)).header(HEADER, "nope"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Invalid X-Client-Id header"));
+        }
+    }
+
+    @Test
+    void requestsOnDisguisedApiPathsAreLogged() throws Exception {
+        String client = UUID.randomUUID().toString();
+        for (String uri : DISGUISED_PATHS) {
+            mvc().perform(get(URI.create(uri)).header(HEADER, client))
+                    .andExpect(status().isOk());
+        }
+
+        mvc().perform(get("/api/clients/me/summary").header(HEADER, client))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRequests").value(2));
     }
 
     @Test

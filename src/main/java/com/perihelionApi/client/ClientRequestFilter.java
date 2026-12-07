@@ -11,6 +11,8 @@ import java.util.UUID;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.RequestPath;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import jakarta.servlet.FilterChain;
@@ -46,9 +48,24 @@ public final class ClientRequestFilter extends OncePerRequestFilter {
         if (HttpMethod.OPTIONS.matches(request.getMethod())) {
             return true;
         }
-        String path = request.getRequestURI()
-                .substring(request.getContextPath().length());
-        return !path.startsWith("/api/");
+        return !matchedPath(request).startsWith("/api/");
+    }
+
+    // The path as Spring MVC matches it: percent-decoded and without ";"
+    // path parameters. The raw URI of /api;x=1/courses or /%61pi/courses
+    // does not start with /api/, yet both reach the API.
+    private static String matchedPath(final HttpServletRequest request) {
+        StringBuilder path = new StringBuilder();
+        for (PathContainer.Element element : RequestPath
+                .parse(request.getRequestURI(), request.getContextPath())
+                .pathWithinApplication().elements()) {
+            if (element instanceof PathContainer.PathSegment segment) {
+                path.append(segment.valueToMatch());
+            } else {
+                path.append(element.value());
+            }
+        }
+        return path.toString();
     }
 
     @Override

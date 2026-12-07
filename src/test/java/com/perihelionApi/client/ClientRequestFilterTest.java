@@ -150,6 +150,27 @@ class ClientRequestFilterTest {
         verifyNoInteractions(service);
     }
 
+    // Finding AI-3 of the static analysis after run: the raw URI of these
+    // paths does not start with /api/, so the filter let them through.
+    @Test
+    void checksTheHeaderOnApiPathsWithParametersOrEncoding()
+            throws Exception {
+        for (String uri : new String[] {"/api;x=1/courses",
+                "/%61pi/courses"}) {
+            MockHttpServletRequest request =
+                    new MockHttpServletRequest("GET", uri);
+            request.addHeader("X-Client-Id", "not-a-uuid");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(chain.getRequest()).isNull();
+        }
+        verifyNoInteractions(service);
+    }
+
     @Test
     void rejectsMalformedClientIdWithoutCallingChain() throws Exception {
         MockHttpServletRequest request =
