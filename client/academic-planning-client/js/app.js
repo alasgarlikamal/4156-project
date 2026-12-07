@@ -28,6 +28,18 @@ const WINDOW_TABS = new Set(['overview', 'learners']);
 
 const $ = (selector) => document.querySelector(selector);
 
+/** Form controls nested in <label> are not always on form.elements by name. */
+function field(form, name) {
+  return form?.querySelector(`[name="${name}"]`);
+}
+
+function setField(form, name, value) {
+  const input = field(form, name);
+  if (input) {
+    input.value = value;
+  }
+}
+
 const config = loadConfig({ search: location.search, storage: localStorage });
 const state = {
   api: createApi({ baseUrl: config.baseUrl, clientId: config.instanceId }),
@@ -95,9 +107,29 @@ async function loadData() {
   return state.data;
 }
 
+function windowInput(name) {
+  return $('#window-form')?.querySelector(`[name="${name}"]`);
+}
+
+function setWindowRange(range) {
+  const from = windowInput('from');
+  const to = windowInput('to');
+  if (from) {
+    from.value = range.start;
+  }
+  if (to) {
+    to.value = range.end;
+  }
+}
+
 function currentWindow() {
-  const data = new FormData($('#window-form'));
-  const range = { start: data.get('from'), end: data.get('to') };
+  const range = {
+    start: windowInput('from')?.value,
+    end: windowInput('to')?.value,
+  };
+  if (!range.start || !range.end) {
+    throw new Error('Choose a From and To date.');
+  }
   if (range.end < range.start) {
     throw new Error("'To' must not be before 'From'.");
   }
@@ -174,17 +206,17 @@ async function createCourse(form) {
     termStart: data.get('termStart'),
     termEnd: data.get('termEnd'),
   });
-  form.elements.title.value = '';
-  form.elements.code.value = '';
+  setField(form, 'title', '');
+  setField(form, 'code', '');
   state.courseId = created.id;
   showBanner(`Created course #${created.id} ${created.title}.`);
   await loadCourses();
 }
 
 async function enrollLearner(form) {
-  const learnerRef = form.elements.learnerRef.value.trim();
+  const learnerRef = field(form, 'learnerRef').value.trim();
   const enrollment = await state.api.enroll(state.courseId, learnerRef);
-  form.elements.learnerRef.value = '';
+  setField(form, 'learnerRef', '');
   showBanner(`Enrolled ${shortRef(learnerRef)} in ${courseName(state.courseId)} (enrollment #${enrollment.id}).`);
   await loadCourses();
 }
@@ -198,7 +230,7 @@ async function createCoursework(form) {
     deadline: localToInstant(data.get('date'), data.get('time')),
     estimatedEffortHours: Number(data.get('hours')),
   });
-  form.elements.title.value = '';
+  setField(form, 'title', '');
   showBanner(`Added ${created.title} to ${courseName(state.courseId)}.`);
   await loadCourses();
 }
@@ -329,9 +361,9 @@ async function onPlanSelected() {
   form.hidden = Boolean(plan);
   if (!plan) {
     const termEnd = state.data.courseById.get(selectedEnrollment().courseId)?.termEnd;
-    form.elements.start.value = todayIso();
-    form.elements.end.value = termEnd && termEnd > todayIso() ? termEnd : addDays(todayIso(), DEFAULT_WINDOW_DAYS);
-    form.elements.hours.value = DEFAULT_HOURS_PER_DAY;
+    setField(form, 'start', todayIso());
+    setField(form, 'end', termEnd && termEnd > todayIso() ? termEnd : addDays(todayIso(), DEFAULT_WINDOW_DAYS));
+    setField(form, 'hours', DEFAULT_HOURS_PER_DAY);
     $('#plan-tasks').innerHTML = empty('Create a work plan first.');
     return;
   }
@@ -400,7 +432,7 @@ function profileUrl(profile) {
 }
 
 async function loadInstance() {
-  $('#settings-form').elements.baseUrl.value = state.api.baseUrl;
+  setField($('#settings-form'), 'baseUrl', state.api.baseUrl);
   $('#settings-instance').textContent = config.instanceId;
   $('#settings-profile').textContent = config.profile;
   $('#profile-a').href = profileUrl('a');
@@ -409,7 +441,7 @@ async function loadInstance() {
 }
 
 function saveSettings(form) {
-  const baseUrl = saveBaseUrl(localStorage, config.profile, form.elements.baseUrl.value);
+  const baseUrl = saveBaseUrl(localStorage, config.profile, field(form, 'baseUrl').value);
   state.api = createApi({ baseUrl, clientId: config.instanceId });
   renderHeader();
   showBanner(`Now using ${baseUrl}.`);
@@ -424,9 +456,7 @@ function renderHeader() {
 async function loadDemo() {
   showBanner('Loading demo data...');
   const demo = await runDemo(state.api, { today: todayIso(), newLearnerRef: randomUuid });
-  const form = $('#window-form');
-  form.elements.from.value = demo.range.start;
-  form.elements.to.value = demo.range.end;
+  setWindowRange(demo.range);
   showBanner(`Demo data loaded: ${demo.courses.length} courses, ${demo.coursework.length} deadlines, `
     + `${demo.learners} learners in ${demo.enrollments.length} enrollments, ${demo.taskCount} preparation tasks.`);
   await showTab('overview');
@@ -479,12 +509,12 @@ function onData(attribute, handler) {
 
 function init() {
   renderHeader();
-  const windowForm = $('#window-form');
-  windowForm.elements.from.value = weekStart(todayIso());
-  windowForm.elements.to.value = addDays(weekStart(todayIso()), DEFAULT_WINDOW_DAYS);
-  const courseForm = $('#course-create');
-  courseForm.elements.termStart.value = todayIso();
-  courseForm.elements.termEnd.value = addDays(todayIso(), DEFAULT_TERM_DAYS);
+  setWindowRange({
+    start: weekStart(todayIso()),
+    end: addDays(weekStart(todayIso()), DEFAULT_WINDOW_DAYS),
+  });
+  setField($('#course-create'), 'termStart', todayIso());
+  setField($('#course-create'), 'termEnd', addDays(todayIso(), DEFAULT_TERM_DAYS));
 
   onData('tab', (tab) => showTab(tab));
   onData('course', (id) => {
@@ -504,7 +534,7 @@ function init() {
   onSubmit('#course-create', createCourse);
   onSubmit('#enroll-form', enrollLearner);
   $('#new-learner').addEventListener('click', () => {
-    $('#enroll-form').elements.learnerRef.value = randomUuid();
+    setField($('#enroll-form'), 'learnerRef', randomUuid());
   });
   onSubmit('#cw-create', createCoursework);
   onClick('#course-ics', async () => downloadCourseCalendar());

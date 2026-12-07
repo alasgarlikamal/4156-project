@@ -77,3 +77,9 @@ on each; each laptop gets its own id.
 | Workload | `GET /api/enrollments/{id}/workload?from=&to=` |
 | Work plans and tasks | `GET/POST /api/workplans` (optional `enrollmentId`), `POST /api/enrollments/{id}/work-plan` (generates a plan and its tasks), `GET/POST /api/tasks` (optional `workPlanId`) |
 | Instance activity | `GET /api/clients/me/summary`, `GET /api/clients/me/requests` |
+
+## End-to-end tests
+
+Automated API coverage: `BASE_URL=http://localhost:8080 node e2e.mjs`
+(service must be running; prefer a fresh DB). Manual browser checklist with
+setup, inputs, and expected outcomes is in [E2E.md](E2E.md).

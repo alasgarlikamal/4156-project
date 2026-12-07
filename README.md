@@ -91,6 +91,9 @@ Each browser creates a UUID on first visit and sends it as `X-Client-Id`;
 the service logs every request against it, so simultaneous instances on
 different machines are told apart. See the
 [client README](client/academic-planning-client/README.md) for details.
+End-to-end client/service checks (manual checklist with inputs and expected
+outcomes) are in
+[client/academic-planning-client/E2E.md](client/academic-planning-client/E2E.md).
 
 ## Tests and code quality
 
