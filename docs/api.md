@@ -219,7 +219,7 @@ All fields are required. `courseId` must be positive and identify an existing
 course. `kind` is `EXAM` or `ASSIGNMENT`. `title` must be nonblank and at most
 255 characters. `deadline` is an ISO-8601 instant; past deadlines are allowed
 for historical data. Estimated effort is from 0 through 10000 hours; zero is
-allowed.
+allowed. It is stored as a double, so about 15 significant digits are kept.
 Responses add `id`. List filters `courseId` and `kind` are optional and combine
 with AND. Results are ordered by deadline, then ID. An unknown `kind` in a body
 is a malformed body; an unknown `kind` query value is an invalid parameter.
@@ -336,7 +336,8 @@ POST/PUT body:
 All fields are required. IDs must be positive and identify an existing work
 plan, coursework item, and enrollment. `title` must be nonblank and at most 255
 characters. `targetDate` is a local date. Estimated hours are from 0 through
-10000; zero is allowed. Responses add `id`.
+10000 and, like coursework effort, keep about 15 significant digits; zero is
+allowed. Responses add `id`.
 
 Three consistency rules return 409 when broken: the task's enrollment must own
 the work plan, the coursework must belong to the enrollment's course, and
