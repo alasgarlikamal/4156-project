@@ -14,7 +14,29 @@
 
     <rule ref="category/java/errorprone.xml"/>
     <rule ref="category/java/bestpractices.xml"/>
-    <rule ref="category/java/multithreading.xml"/>
-    <rule ref="category/java/performance.xml"/>
+
+    <!--
+        UseConcurrentHashMap is off. All six places it reported are maps
+        created and used inside one method call (field errors of one
+        response, the weeks of one workload report, the hours of one
+        generated plan). No other thread can reach them, so a concurrent map
+        would add cost and fix nothing.
+    -->
+    <rule ref="category/java/multithreading.xml">
+        <exclude name="UseConcurrentHashMap"/>
+    </rule>
+
+    <!--
+        AvoidInstantiatingObjectsInLoops is off. One of the six places it
+        reported is gone: the calendar exporter no longer creates a String
+        per character. The other five build one object per element because
+        the result needs one: a week per Monday, a response item per task or
+        deadline, a task entity per scheduled day, and the planned hours of
+        one coursework item. There is no instance to reuse.
+    -->
+    <rule ref="category/java/performance.xml">
+        <exclude name="AvoidInstantiatingObjectsInLoops"/>
+    </rule>
+
     <rule ref="category/java/security.xml"/>
 </ruleset>
