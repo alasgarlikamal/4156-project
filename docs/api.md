@@ -21,7 +21,8 @@ Clients may send an `X-Client-Id: <uuid>` header to identify their instance.
 It is optional, but a value that is not a UUID in the 36-character form
 (`6f1c2a8e-3b4d-4e5f-9a0b-1c2d3e4f5a6b`) returns 400 `Invalid X-Client-Id
 header` on any `/api/**` path. Every API request is logged with its method,
-path, status, time, and client id (null when the header is absent). A request
+path, status, time, and client id (null when the header is absent); `OPTIONS`
+requests, which browsers send as CORS preflights, are not. A request
 that ends in an unexpected server error is logged with status 500. See
 [Client activity](#client-activity).
 
@@ -55,12 +56,12 @@ resource-specific errors follow the table.
 | GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 missing, invalid, or reversed dates, or a range over 366 days; 404 missing enrollment |
 | GET | `/enrollments/{id}/progress?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, academic progress report | 400 missing, invalid, or reversed dates, or a range over 366 days; 404 missing enrollment |
 | POST | `/enrollments/{id}/work-plan` | Work plan generation body | 201, generated work plan with its tasks | 400 invalid body; 404 missing enrollment |
-| PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair |
+| PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair, or a course change while submissions or tasks exist |
 | DELETE | `/enrollments/{id}` | Enrollment ID | 204, empty body | 404 missing enrollment; 409 dependent submissions or work plans |
 | POST | `/coursework` | Coursework body | 201, coursework object | 400 invalid body; 404 missing course |
-| GET | `/coursework` | Optional `courseId`, `kind` | 200, coursework array | 400 invalid `kind` |
+| GET | `/coursework` | Optional `courseId`, `kind` | 200, coursework array | 400 invalid `courseId` or `kind` |
 | GET | `/coursework/{id}` | Coursework ID | 200, coursework object | 404 missing coursework |
-| PUT | `/coursework/{id}` | Coursework ID and coursework body | 200, updated coursework | 400 invalid body; 404 missing coursework/course |
+| PUT | `/coursework/{id}` | Coursework ID and coursework body | 200, updated coursework | 400 invalid body; 404 missing coursework/course; 409 course change while submissions or tasks exist |
 | DELETE | `/coursework/{id}` | Coursework ID | 204, empty body | 404 missing coursework; 409 dependent submissions or tasks |
 | POST | `/submissions` | Submission body | 201, submission object | 400 invalid body; 404 missing enrollment or coursework; 409 wrong course or duplicate pair |
 | GET | `/submissions` | Optional `enrollmentId`, `courseworkId` | 200, submission array | 400 invalid parameters |
@@ -71,7 +72,7 @@ resource-specific errors follow the table.
 | POST | `/workplans` | Work plan body | 201, work plan object | 400 invalid body; 404 missing enrollment |
 | GET | `/workplans` | Optional `enrollmentId` | 200, work plan array | 400 invalid parameters |
 | GET | `/workplans/{id}` | Work plan ID | 200, work plan object | 404 missing work plan |
-| PUT | `/workplans/{id}` | Work plan ID and work plan body | 200, updated work plan | 400 invalid body; 404 missing work plan or enrollment |
+| PUT | `/workplans/{id}` | Work plan ID and work plan body | 200, updated work plan | 400 invalid body; 404 missing work plan or enrollment; 409 enrollment change while tasks exist, or a range that leaves out a task |
 | DELETE | `/workplans/{id}` | Work plan ID | 204, empty body | 404 missing work plan; 409 dependent tasks |
 | POST | `/tasks` | Task body | 201, task object | 400 invalid body; 404 missing work plan, coursework, or enrollment; 409 inconsistent task |
 | GET | `/tasks` | Optional `enrollmentId`, `workPlanId`, `courseworkId` | 200, task array | 400 invalid parameters |
