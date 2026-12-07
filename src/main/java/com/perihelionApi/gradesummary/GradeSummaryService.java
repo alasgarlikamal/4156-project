@@ -1,4 +1,5 @@
 /* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
 package com.perihelionApi.gradesummary;
 
 import java.math.BigDecimal;
@@ -10,11 +11,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
+import com.perihelionApi.common.BadRequestException;
 import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.course.CourseRepository;
 import com.perihelionApi.coursework.Coursework;
@@ -136,8 +136,7 @@ public class GradeSummaryService {
     private static void validateRange(final LocalDate from,
             final LocalDate to) {
         if (from.isAfter(to)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "from must be on or before to");
+            throw new BadRequestException("from must be on or before to");
         }
     }
 

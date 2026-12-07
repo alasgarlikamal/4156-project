@@ -438,8 +438,10 @@ returns errors such as:
 Other handled errors have an empty `fieldErrors` object, for example
 `{"message":"Course not found","fieldErrors":{}}`. Malformed JSON uses
 `Malformed request body`; invalid parameter conversions use `Invalid value for
-<parameterName>`; database constraints use `Request conflicts with existing
-data`. Framework-generated errors such as 405/415 can also use a different body.
+<parameterName>`; a missing required query parameter uses `Missing required
+parameter <parameterName>`; database constraints use `Request conflicts with
+existing data`. Framework-generated errors such as 405/415 can also use a
+different body.
 
 ## Example workflow and call order
 

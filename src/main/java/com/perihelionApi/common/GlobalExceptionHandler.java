@@ -1,4 +1,5 @@
 /* copilot wrote this file, 81k tokens */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
 package com.perihelionApi.common;
 
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -77,6 +79,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse(
                         "Invalid value for " + exception.getName(), Map.of()));
+    }
+
+    /**
+     * Handles required query parameters that were not sent.
+     *
+     * @param exception the missing parameter
+     * @return a 400 response naming the missing parameter
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(
+            final MissingServletRequestParameterException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse("Missing required parameter "
+                        + exception.getParameterName(), Map.of()));
     }
 
     /**

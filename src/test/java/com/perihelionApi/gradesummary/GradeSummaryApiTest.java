@@ -1,4 +1,6 @@
 /* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis regression tests: Fable 5.2, token count
+   unavailable */
 package com.perihelionApi.gradesummary;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -118,6 +120,32 @@ class GradeSummaryApiTest extends ApiTestSupport {
             mvc().perform(get(path).param("from", "2026-11-30")
                     .param("to", "2026-11-01"))
                     .andExpect(status().isBadRequest());
+        }
+    }
+
+    // Static analysis finding AI-3: these 400s used Spring's default error
+    // body, without the message, instead of the service's own.
+    @Test
+    void reversedRangeUsesTheSharedErrorBody() throws Exception {
+        for (String root : new String[] {"/api/enrollments/", "/api/courses/"}) {
+            mvc().perform(get(root + UNKNOWN_ID + "/grade-summary")
+                    .param("from", "2026-11-30").param("to", "2026-11-01"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("from must be on or before to"))
+                    .andExpect(jsonPath("$.fieldErrors").isEmpty());
+        }
+    }
+
+    @Test
+    void missingDateUsesTheSharedErrorBody() throws Exception {
+        for (String root : new String[] {"/api/enrollments/", "/api/courses/"}) {
+            mvc().perform(get(root + UNKNOWN_ID + "/grade-summary")
+                    .param("from", "2026-11-01"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Missing required parameter to"))
+                    .andExpect(jsonPath("$.fieldErrors").isEmpty());
         }
     }
 
