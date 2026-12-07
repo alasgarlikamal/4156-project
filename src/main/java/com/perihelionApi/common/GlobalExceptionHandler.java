@@ -39,19 +39,18 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("Validation failed", fieldErrors));
     }
 
-        /**
-         * Handles invalid query parameter combinations.
-         *
-         * @param exception the validation failure
-         * @return a 400 response carrying the validation message
-         */
-        @ExceptionHandler(BadRequestException.class)
-        public ResponseEntity<ErrorResponse> handleBadRequest(
-                        final BadRequestException exception) {
-                return ResponseEntity.badRequest()
-                        .body(new ErrorResponse(exception.getMessage(),
-                                Map.of()));
-        }
+    /**
+     * Handles invalid requests detected outside bean validation.
+     *
+     * @param exception the failure
+     * @return a 400 response carrying the exception message
+     */
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ErrorResponse> handleBadRequest(
+            final BadRequestException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse(exception.getMessage(), Map.of()));
+    }
 
     /**
      * Handles request bodies that cannot be parsed.

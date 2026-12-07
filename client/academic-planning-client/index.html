@@ -1,0 +1,198 @@
+<!doctype html>
+<!--
+  AI usage: Cursor / Opus, ~15k tokens
+  make a plain html page for a course planning console, tabs for overview
+  courses learners plans etc, no build step
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perihelion planning console</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>Perihelion planning console</h1>
+      <p class="instance">
+        Service <code id="hdr-url"></code>
+        &middot; profile <code id="hdr-profile"></code>
+        &middot; instance <code id="hdr-instance" title="Sent as X-Client-Id"></code>
+      </p>
+    </div>
+    <button id="demo-button" type="button" class="primary">Load demo data</button>
+  </header>
+
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-tab="overview" class="active">Overview</button>
+    <button type="button" data-tab="courses">Courses</button>
+    <button type="button" data-tab="learners">Learners</button>
+    <button type="button" data-tab="plans">Plans</button>
+    <button type="button" data-tab="reminders">Reminders</button>
+    <button type="button" data-tab="instance">Instance</button>
+  </nav>
+
+  <main>
+    <form id="window-form" class="card inline">
+      <label>From <input name="from" type="date" required></label>
+      <label>To <input name="to" type="date" required></label>
+      <button type="submit">Apply</button>
+      <p class="hint grow">Workload scores come from
+        <code>GET /enrollments/{id}/workload</code>. A week is marked heavy when it is
+        the hardest week or has a clustering bonus.</p>
+    </form>
+
+    <section id="tab-overview" class="tab">
+      <div class="card">
+        <h2>Workload across learners</h2>
+        <div id="overview-stats" class="stats"></div>
+        <div id="overview"></div>
+      </div>
+    </section>
+
+    <section id="tab-courses" class="tab" hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Courses</h2>
+          <div id="course-list"></div>
+        </div>
+        <div class="card">
+          <h2>New course</h2>
+          <form id="course-create" class="stack">
+            <label>Title <input name="title" required maxlength="255"></label>
+            <label>Code <input name="code" placeholder="COMS W4156 (optional)" maxlength="32"></label>
+            <div class="row">
+              <label>Term start <input name="termStart" type="date" required></label>
+              <label>Term end <input name="termEnd" type="date" required></label>
+            </div>
+            <button type="submit" class="primary">Create</button>
+          </form>
+        </div>
+      </div>
+      <div id="course-detail" hidden>
+        <div class="card">
+          <div class="inline spread">
+            <h2 id="course-title"></h2>
+            <button id="course-ics" type="button">Download deadlines (.ics)</button>
+          </div>
+          <div class="grid">
+            <div>
+              <h3>Roster</h3>
+              <div id="course-roster"></div>
+              <form id="enroll-form" class="inline">
+                <label class="grow">Learner ref (UUID)
+                  <input name="learnerRef" required pattern="[0-9a-fA-F-]{36}"></label>
+                <button id="new-learner" type="button">New ref</button>
+                <button type="submit" class="primary">Enroll</button>
+              </form>
+            </div>
+            <div>
+              <h3>Coursework</h3>
+              <div id="course-coursework"></div>
+              <form id="cw-create" class="stack">
+                <div class="row">
+                  <label>Kind
+                    <select name="kind">
+                      <option value="ASSIGNMENT">Assignment</option>
+                      <option value="EXAM">Exam</option>
+                    </select>
+                  </label>
+                  <label class="grow">Title <input name="title" required maxlength="255"></label>
+                </div>
+                <div class="row">
+                  <label>Deadline <input name="date" type="date" required></label>
+                  <label>Time <input name="time" type="time" value="23:59" required></label>
+                  <label>Effort (h) <input name="hours" type="number" min="0" step="0.5" value="3" required></label>
+                </div>
+                <button type="submit" class="primary">Add coursework</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-learners" class="tab" hidden>
+      <div class="card">
+        <h2>Learners</h2>
+        <div id="learner-list"></div>
+      </div>
+      <div id="learner-detail" class="card" hidden>
+        <div class="inline spread">
+          <h2>Learner <code id="learner-ref"></code></h2>
+          <button id="learner-ics" type="button">Download study plan (.ics)</button>
+        </div>
+        <div id="learner-enrollments"></div>
+        <div id="learner-chart"></div>
+      </div>
+    </section>
+
+    <section id="tab-plans" class="tab" hidden>
+      <div class="card">
+        <div class="inline">
+          <label>Enrollment <select id="plan-enrollment"></select></label>
+          <label>Work plan <select id="plan-select"></select></label>
+        </div>
+        <form id="plan-create" class="inline" hidden>
+          <label>Start <input name="start" type="date" required></label>
+          <label>End <input name="end" type="date" required></label>
+          <label>Hours/day <input name="hours" type="number" min="0" max="24" step="0.5" value="3" required></label>
+          <button type="submit" name="action" value="generate" class="primary">Generate tasks</button>
+          <button type="submit" name="action" value="create">Empty plan</button>
+        </form>
+        <p class="hint">Generate has the service plan the remaining effort of each deadline, earliest first,
+          on the days before it with the least work, within the learner's hours per day across all their
+          courses, and stores the tasks. Work is not placed on the plan's end day.</p>
+      </div>
+      <div class="card">
+        <h2>Tasks in this plan</h2>
+        <div id="plan-tasks"></div>
+      </div>
+    </section>
+
+    <section id="tab-reminders" class="tab" hidden>
+      <div class="card">
+        <form id="reminders-form" class="inline">
+          <label>Look ahead (days) <input name="days" type="number" min="0" step="1" value="7"></label>
+          <button type="submit">Refresh</button>
+        </form>
+        <div id="reminders"></div>
+      </div>
+    </section>
+
+    <section id="tab-instance" class="tab" hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Service</h2>
+          <form id="settings-form" class="inline">
+            <input name="baseUrl" type="url" required size="32">
+            <button type="submit" class="primary">Save</button>
+          </form>
+          <p class="hint">Use the deployed service with <code>?api=https://&lt;cloud-service-url&gt;</code>
+            or save its URL here.</p>
+        </div>
+        <div class="card">
+          <h2>This instance</h2>
+          <p>Instance id <code id="settings-instance"></code>, profile <code id="settings-profile"></code>.</p>
+          <p class="hint">Created on first visit and kept in this browser. Every request sends it as
+            <code>X-Client-Id</code>, and the service logs each request against it.
+            Open another instance here:
+            <a id="profile-a" target="_blank">profile a</a> &middot;
+            <a id="profile-b" target="_blank">profile b</a></p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="inline spread">
+          <h2>Requests the service logged for this instance</h2>
+          <button id="activity-refresh" type="button">Refresh</button>
+        </div>
+        <div id="activity"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

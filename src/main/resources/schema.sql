@@ -101,3 +101,16 @@ CREATE TABLE IF NOT EXISTS task (
 
 CREATE INDEX IF NOT EXISTS task_work_plan_idx ON task (work_plan_id);
 CREATE INDEX IF NOT EXISTS task_enrollment_idx ON task (enrollment_id);
+
+CREATE TABLE IF NOT EXISTS client_request (
+    id integer,
+    client_id varchar(36),
+    method varchar(10) not null,
+    path varchar(255) not null,
+    status integer not null,
+    occurred_at timestamp not null,
+    primary key (id)
+);
+
+CREATE INDEX IF NOT EXISTS client_request_client_time_idx
+    ON client_request (client_id, occurred_at);
