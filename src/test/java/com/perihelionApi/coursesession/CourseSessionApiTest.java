@@ -1,5 +1,7 @@
 /*
     AI usage: Course Session API Tests: Opus 5.5, ~128K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.coursesession;
 
@@ -446,6 +448,22 @@ class CourseSessionApiTest extends ApiTestSupport {
     @Nested
     @DisplayName("GET /api/courses/{courseId}/calendar.ics")
     class ExportCalendar {
+
+        // Finding AI-4 of the static analysis after run: with an Accept
+        // header that leaves out JSON the error body could not be written,
+        // and the request ended in a 500.
+        @Test
+        @DisplayName("unknown course returns 404 as JSON to a client that "
+                + "accepts only text/calendar")
+        void unknownCourseReturns404ToACalendarClient() throws Exception {
+            ResultActions result = mvc().perform(
+                    get(calendarPath(UNKNOWN_ID)).accept("text/calendar"));
+
+            result.andExpect(status().isNotFound())
+                    .andExpect(content().contentTypeCompatibleWith(
+                            MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.message").value(COURSE_NOT_FOUND));
+        }
 
         @Test
         @DisplayName("text/calendar attachment with one event per matching "

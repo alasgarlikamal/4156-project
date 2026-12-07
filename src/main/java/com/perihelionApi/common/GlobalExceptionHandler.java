@@ -7,6 +7,7 @@ import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -37,7 +38,7 @@ public class GlobalExceptionHandler {
         exception.getBindingResult().getGlobalErrors().forEach(objectError ->
                 fieldErrors.putIfAbsent(objectError.getObjectName(),
                         objectError.getDefaultMessage()));
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse("Validation failed", fieldErrors));
     }
 
@@ -50,7 +51,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ErrorResponse> handleBadRequest(
             final BadRequestException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(exception.getMessage(), Map.of()));
     }
 
@@ -63,7 +64,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadable(
             final HttpMessageNotReadableException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse("Malformed request body", Map.of()));
     }
 
@@ -76,7 +77,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(
             final MethodArgumentTypeMismatchException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(
                         "Invalid value for " + exception.getName(), Map.of()));
     }
@@ -90,7 +91,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParameter(
             final MissingServletRequestParameterException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse("Missing required parameter "
                         + exception.getParameterName(), Map.of()));
     }
@@ -104,7 +105,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(
             final NotFoundException exception) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        return json(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(exception.getMessage(), Map.of()));
     }
 
@@ -117,7 +118,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflict(
             final ConflictException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return json(HttpStatus.CONFLICT)
                 .body(new ErrorResponse(exception.getMessage(), Map.of()));
     }
 
@@ -130,9 +131,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(
             final DataIntegrityViolationException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return json(HttpStatus.CONFLICT)
                 .body(new ErrorResponse(
                         "Request conflicts with existing data", Map.of()));
     }
 
+
+    // Errors are always written as JSON. Without a content type the body
+    // is negotiated against the request's Accept header, and a client that
+    // asked only for text/calendar got a 500 in place of the error.
+    private static ResponseEntity.BodyBuilder json(final HttpStatus status) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON);
+    }
 }
