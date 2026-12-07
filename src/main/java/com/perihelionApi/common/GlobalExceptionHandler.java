@@ -1,7 +1,10 @@
 /* copilot wrote this file, 81k tokens */
 /* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
+/* AI usage: SQLite constraint errors as 409: Fable 5.2, token count
+   unavailable */
 package com.perihelionApi.common;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -10,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,6 +25,16 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** Message for a request that a database rule refused. */
+    private static final String DATA_CONFLICT_MESSAGE =
+            "Request conflicts with existing data";
+
+    /** SQLite's result code for a broken unique, key or check rule. */
+    private static final int SQLITE_CONSTRAINT = 19;
+
+    /** Keeps the primary result code of an extended SQLite code. */
+    private static final int PRIMARY_CODE_MASK = 0xFF;
 
     /**
      * Handles bean validation failures on request bodies.
@@ -132,10 +146,28 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleDataIntegrity(
             final DataIntegrityViolationException exception) {
         return json(HttpStatus.CONFLICT)
-                .body(new ErrorResponse(
-                        "Request conflicts with existing data", Map.of()));
+                .body(new ErrorResponse(DATA_CONFLICT_MESSAGE, Map.of()));
     }
 
+    /**
+     * Handles database errors that Hibernate does not classify. Its SQLite
+     * dialect reports a broken unique, foreign key or check rule this way,
+     * so those are answered as conflicts. Any other error is thrown again.
+     *
+     * @param exception the database error
+     * @return a 409 response for a broken database rule
+     */
+    @ExceptionHandler(JpaSystemException.class)
+    public ResponseEntity<ErrorResponse> handleJpaSystem(
+            final JpaSystemException exception) {
+        if (exception.getMostSpecificCause() instanceof SQLException cause
+                && (cause.getErrorCode() & PRIMARY_CODE_MASK)
+                        == SQLITE_CONSTRAINT) {
+            return json(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse(DATA_CONFLICT_MESSAGE, Map.of()));
+        }
+        throw exception;
+    }
 
     // Errors are always written as JSON. Without a content type the body
     // is negotiated against the request's Accept header, and a client that
