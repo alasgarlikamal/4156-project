@@ -165,7 +165,9 @@ allowed.
 `GET /enrollments/{id}/workload` requires inclusive `from` and `to` dates in
 `YYYY-MM-DD` format, with `from` on or before `to`. The range may cover at
 most 366 days, counting both dates; a longer one returns 400 `range must not
-cover more than 366 days`. Results include every
+cover more than 366 days`. Both dates must be from `0001-01-01` through
+`9999-12-31`; any other returns 400 `dates must be from 0001-01-01 through
+9999-12-31`. Results include every
 Monday-to-Sunday week overlapping the requested dates; items are included only
 when their task target date or coursework deadline falls inside the requested
 range. Coursework timestamps are grouped by their UTC date. Submitted
@@ -184,7 +186,8 @@ week is null when all weekly scores are zero.
 `GET /api/enrollments/{id}/progress?from=2026-11-01&to=2026-11-30`
 returns a live report for one enrollment. Both dates are required in
 `YYYY-MM-DD` format, and the range includes both UTC calendar dates. It may
-cover at most 366 days, the same limit as the workload analysis.
+cover at most 366 days and must lie within `0001-01-01` through `9999-12-31`,
+the same limits as the workload analysis.
 
 - `enrollmentId`, `from`, and `to` identify the report.
 - `itemsDue` counts all coursework deadlines in the window.
@@ -215,7 +218,8 @@ POST/PUT body:
 All fields are required. `courseId` must be positive and identify an existing
 course. `kind` is `EXAM` or `ASSIGNMENT`. `title` must be nonblank and at most
 255 characters. `deadline` is an ISO-8601 instant; past deadlines are allowed
-for historical data. Estimated effort must be nonnegative; zero is allowed.
+for historical data. Estimated effort is from 0 through 10000 hours; zero is
+allowed.
 Responses add `id`. List filters `courseId` and `kind` are optional and combine
 with AND. Results are ordered by deadline, then ID. An unknown `kind` in a body
 is a malformed body; an unknown `kind` query value is an invalid parameter.
@@ -331,8 +335,8 @@ POST/PUT body:
 
 All fields are required. IDs must be positive and identify an existing work
 plan, coursework item, and enrollment. `title` must be nonblank and at most 255
-characters. `targetDate` is a local date. Estimated hours must be nonnegative;
-zero is allowed. Responses add `id`.
+characters. `targetDate` is a local date. Estimated hours are from 0 through
+10000; zero is allowed. Responses add `id`.
 
 Three consistency rules return 409 when broken: the task's enrollment must own
 the work plan, the coursework must belong to the enrollment's course, and
@@ -458,8 +462,9 @@ Other handled errors have an empty `fieldErrors` object, for example
 `Malformed request body`; invalid parameter conversions use `Invalid value for
 <parameterName>`; a missing required query parameter uses `Missing required
 parameter <parameterName>`; database constraints use `Request conflicts with
-existing data`. Framework-generated errors such as 405/415 can also use a
-different body.
+existing data`. These errors are written as JSON whatever the request's
+`Accept` header asks for. Framework-generated errors such as 405/415 can also
+use a different body.
 
 ## Example workflow and call order
 
