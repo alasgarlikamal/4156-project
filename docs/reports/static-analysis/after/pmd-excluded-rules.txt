@@ -1,12 +1,12 @@
-src/main/java/com/perihelionApi/common/GlobalExceptionHandler.java:33:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/common/GlobalExceptionHandler.java:34:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
 src/main/java/com/perihelionApi/gradesummary/GradeSummaryService.java:153:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
-src/main/java/com/perihelionApi/workload/WorkloadService.java:156:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
-src/main/java/com/perihelionApi/workload/WorkloadService.java:159:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
-src/main/java/com/perihelionApi/workload/WorkloadService.java:166:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
-src/main/java/com/perihelionApi/workload/WorkloadService.java:204:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
-src/main/java/com/perihelionApi/workload/WorkloadService.java:224:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
-src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:131:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
-src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:212:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
-src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:219:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
-src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:102:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
-src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:104:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workload/WorkloadService.java:169:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workload/WorkloadService.java:172:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workload/WorkloadService.java:179:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workload/WorkloadService.java:217:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workload/WorkloadService.java:237:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:132:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:213:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workplan/WorkPlanGenerationService.java:220:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
+src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:103:	UseConcurrentHashMap:	If you run in Java5 or newer and have concurrent access, you should use the ConcurrentHashMap implementation
+src/main/java/com/perihelionApi/workplan/WorkPlanScheduler.java:105:	AvoidInstantiatingObjectsInLoops:	Avoid instantiating new objects inside loops
