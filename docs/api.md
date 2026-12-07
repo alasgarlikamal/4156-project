@@ -16,6 +16,17 @@ and its tasks; PUT changes the identified record; DELETE removes it
 without cascading related records. Lists return JSON arrays, including `[]`
 when nothing matches.
 
+Clients may send an `X-Client-Id: <uuid>` header to identify their instance.
+It is optional, but a value that is not a UUID returns 400 `Invalid
+X-Client-Id header` on any `/api/**` path. Every API request is logged with
+its method, path, status, time, and client id (null when the header is
+absent). See [Client activity](#client-activity).
+
+Browser clients on other origins may call `/api/**`: CORS allows GET, POST,
+PUT, DELETE, and the `Content-Type` and `X-Client-Id` headers. Allowed
+origins come from `perihelion.cors.allowed-origins` (comma-separated
+patterns, default `*`).
+
 ### Endpoint reference
 
 Each row describes one operational entry point. Request/response fields and
@@ -64,6 +75,8 @@ resource-specific errors follow the table.
 | GET | `/tasks/{id}` | Task ID | 200, task object | 404 missing task |
 | PUT | `/tasks/{id}` | Task ID and task body | 200, updated task | 400 invalid body; 404 missing task or linked record; 409 inconsistent task |
 | DELETE | `/tasks/{id}` | Task ID | 204, empty body | 404 missing task |
+| GET | `/clients/me/requests` | `X-Client-Id` header; optional `limit` | 200, request log array | 400 missing or invalid header |
+| GET | `/clients/me/summary` | `X-Client-Id` header | 200, activity summary | 400 missing or invalid header |
 
 ### Courses
 
@@ -380,6 +393,25 @@ tasks are ordinary records and can be read, replaced, and deleted through
 An invalid body or a non-numeric `enrollmentId` returns 400. An unknown
 `enrollmentId`, including 0 or a negative number, returns 404. Nothing is
 stored on an error.
+
+### Client activity
+
+Both endpoints require a valid `X-Client-Id` header and only return requests
+logged under that id. `GET /clients/me/requests` returns the newest entries
+first; `limit` defaults to 50 and is clamped to 1..500:
+
+```json
+[{"id":12,"method":"POST","path":"/api/tasks","status":201,"occurredAt":"2026-12-01T10:00:00Z"}]
+```
+
+`GET /clients/me/summary` counts every logged request and the 2xx ones.
+`firstSeen` and `lastSeen` are null for an id with no requests:
+
+```json
+{"clientId":"6f1c2a8e-3b4d-4e5f-9a0b-1c2d3e4f5a6b","totalRequests":14,"successfulRequests":12,"firstSeen":"2026-12-01T09:58:00Z","lastSeen":"2026-12-01T10:00:00Z"}
+```
+
+A request is logged after it finishes, so a summary does not count itself.
 
 ### Error and HTTP status reference
 
