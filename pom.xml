@@ -92,6 +92,7 @@
 					</execution>
 				</executions>
 			</plugin>
+			<!-- AI usage: PMD plugin setup: Fable 5.2, token count unavailable -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-pmd-plugin</artifactId>

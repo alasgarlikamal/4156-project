@@ -1,5 +1,6 @@
 /*
     AI usage: Work plan generation: Fable 5.2, token count unavailable
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.workplan;
 

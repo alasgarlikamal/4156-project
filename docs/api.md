@@ -1,3 +1,4 @@
+<!-- AI usage: Static analysis fixes (new limits and 409 responses): Fable 5.2, token count unavailable -->
 # API reference
 
 [Back to README](../README.md)
