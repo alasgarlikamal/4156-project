@@ -126,6 +126,11 @@
 						<goals>
 							<goal>prepare-agent</goal>
 						</goals>
+						<!-- A fixed name, so the committed report does not
+						     carry the name of the machine that ran it. -->
+						<configuration>
+							<sessionId>perihelion-test-suite</sessionId>
+						</configuration>
 					</execution>
 					<execution>
 						<id>report</id>
@@ -133,6 +138,30 @@
 						<goals>
 							<goal>report</goal>
 						</goals>
+					</execution>
+					<!-- AI usage: Coverage minimum: Fable 5.2, token count
+					     unavailable. The build fails if the full test suite
+					     covers less than 80% of the branches. -->
+					<execution>
+						<id>check</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<rule>
+									<element>BUNDLE</element>
+									<limits>
+										<limit>
+											<counter>BRANCH</counter>
+											<value>COVEREDRATIO</value>
+											<minimum>0.80</minimum>
+										</limit>
+									</limits>
+								</rule>
+							</rules>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>
