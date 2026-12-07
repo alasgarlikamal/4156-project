@@ -17,10 +17,12 @@ without cascading related records. Lists return JSON arrays, including `[]`
 when nothing matches.
 
 Clients may send an `X-Client-Id: <uuid>` header to identify their instance.
-It is optional, but a value that is not a UUID returns 400 `Invalid
-X-Client-Id header` on any `/api/**` path. Every API request is logged with
-its method, path, status, time, and client id (null when the header is
-absent). See [Client activity](#client-activity).
+It is optional, but a value that is not a UUID in the 36-character form
+(`6f1c2a8e-3b4d-4e5f-9a0b-1c2d3e4f5a6b`) returns 400 `Invalid X-Client-Id
+header` on any `/api/**` path. Every API request is logged with its method,
+path, status, time, and client id (null when the header is absent). A request
+that ends in an unexpected server error is logged with status 500. See
+[Client activity](#client-activity).
 
 Browser clients on other origins may call `/api/**`: CORS allows GET, POST,
 PUT, DELETE, and the `Content-Type` and `X-Client-Id` headers. Allowed

@@ -1,5 +1,6 @@
 /*
     AI usage: Client request tracking: Opus 5.5, ~180K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.client;
 
@@ -67,11 +68,27 @@ public final class ClientRequestFilter extends OncePerRequestFilter {
             }
             clientId = UUID.fromString(header.trim()).toString();
         }
+        // An exception that leaves the chain is turned into a 500 only
+        // after this filter returns; until then the response still says 200.
+        int status = HttpStatus.INTERNAL_SERVER_ERROR.value();
         try {
             chain.doFilter(request, response);
+            status = response.getStatus();
         } finally {
+            record(clientId, request, status);
+        }
+    }
+
+    // The log must not change the outcome of the request it describes, so a
+    // failed write is reported and dropped.
+    private void record(final String clientId,
+            final HttpServletRequest request, final int status) {
+        try {
             requestService.record(clientId, request.getMethod(),
-                    request.getRequestURI(), response.getStatus());
+                    request.getRequestURI(), status);
+        } catch (RuntimeException exception) {
+            logger.warn("Could not record the request in the client log",
+                    exception);
         }
     }
 }

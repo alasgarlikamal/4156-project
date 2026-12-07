@@ -1,12 +1,16 @@
 /*
     AI usage: Client request tracking tests: Opus 5.5, ~180K tokens
+    AI usage: Static analysis regression tests: Fable 5.2, token count
+    unavailable
  */
 package com.perihelionApi.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,6 +23,7 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -80,6 +85,69 @@ class ClientRequestFilterTest {
 
         verify(service).record(clientId.toString(), "GET", "/api/courses/99",
                 404);
+    }
+
+    // Static analysis finding AI-4: a request that ended in an unhandled
+    // exception was logged with the response's default status, 200.
+    @Test
+    void recordsServerErrorWhenTheChainThrows() {
+        UUID clientId = UUID.randomUUID();
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("GET", "/api/courses");
+        request.addHeader("X-Client-Id", clientId.toString());
+        MockFilterChain chain = new MockFilterChain(new HttpServlet() {
+            @Override
+            protected void service(final HttpServletRequest req,
+                    final HttpServletResponse res) throws ServletException {
+                throw new ServletException("handler failed");
+            }
+        });
+
+        assertThatThrownBy(() -> filter.doFilter(request,
+                new MockHttpServletResponse(), chain))
+                .isInstanceOf(ServletException.class);
+
+        verify(service).record(clientId.toString(), "GET", "/api/courses",
+                500);
+    }
+
+    // Found while checking AI-4: a failed log write used to replace the
+    // response of a request that had already succeeded.
+    @Test
+    void keepsTheResponseWhenTheLogWriteFails() throws Exception {
+        doThrow(new IllegalStateException("database is locked"))
+                .when(service).record(any(), any(), any(), anyInt());
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("POST", "/api/courses");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain(new HttpServlet() {
+            @Override
+            protected void service(final HttpServletRequest req,
+                    final HttpServletResponse res) {
+                res.setStatus(201);
+            }
+        });
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(201);
+    }
+
+    // Found while checking the client id handling: UUID.fromString accepts
+    // short groups, so 1-1-1-1-1 passed as a client id.
+    @Test
+    void rejectsClientIdThatIsNotInThe36CharacterForm() throws Exception {
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("GET", "/api/courses");
+        request.addHeader("X-Client-Id", "1-1-1-1-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(chain.getRequest()).isNull();
+        verifyNoInteractions(service);
     }
 
     @Test
