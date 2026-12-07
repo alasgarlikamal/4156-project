@@ -44,6 +44,9 @@ public class WorkPlanGenerationService {
     /** The longest title a task can store. */
     private static final int MAX_TITLE_LENGTH = 255;
 
+    /** Number of tasks for coursework that is planned on a single day. */
+    private static final long SINGLE_PART = 1;
+
     /**
      * Decimal places hours are planned to. Values this coarse read back
      * from SQLite unchanged, so a repeated run sees exactly what the
@@ -231,7 +234,7 @@ public class WorkPlanGenerationService {
     // pair or leaving a space before the suffix.
     private static String taskTitle(final String courseworkTitle,
             final int part, final long parts) {
-        if (parts == 1) {
+        if (parts == SINGLE_PART) {
             return courseworkTitle;
         }
         String suffix = " (part " + part + " of " + parts + ")";
