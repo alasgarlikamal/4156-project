@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CourseService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.course</a> &gt; <span class="el_source">CourseService.java</span></div><h1>CourseService.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Course and Enrollment CRUD: Grok 4.7, ~111K tokens
+    AI usage: coursework/session delete guards: Claude Code
+    (Claude Opus 5.5)
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
+ */
+package com.perihelionApi.course;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.perihelionApi.common.ConflictException;
+import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.coursesession.CourseSessionRepository;
+import com.perihelionApi.coursework.CourseworkRepository;
+import com.perihelionApi.enrollment.EnrollmentRepository;
+
+/**
+ * Business logic for courses.
+ */
+@Service
+@Transactional
+public class CourseService {
+
+    /** Persistence for courses. */
+    private final CourseRepository courseRepository;
+
+    /** Persistence for enrollments, used to guard deletes. */
+    private final EnrollmentRepository enrollmentRepository;
+
+    /** Persistence for coursework, used to guard deletes. */
+    private final CourseworkRepository courseworkRepository;
+
+    /** Persistence for course sessions, used to guard deletes. */
+    private final CourseSessionRepository sessionRepository;
+
+    /**
+     * Creates the service.
+     *
+     * @param courseRepository     the course repository
+     * @param enrollmentRepository the enrollment repository
+     * @param courseworkRepository the coursework repository
+     * @param sessionRepository    the course session repository
+     */
+    public CourseService(final CourseRepository courseRepository,
+            final EnrollmentRepository enrollmentRepository,
+            final CourseworkRepository courseworkRepository,
+<span class="fc" id="L51">            final CourseSessionRepository sessionRepository) {</span>
+<span class="fc" id="L52">        this.courseRepository = courseRepository;</span>
+<span class="fc" id="L53">        this.enrollmentRepository = enrollmentRepository;</span>
+<span class="fc" id="L54">        this.courseworkRepository = courseworkRepository;</span>
+<span class="fc" id="L55">        this.sessionRepository = sessionRepository;</span>
+<span class="fc" id="L56">    }</span>
+
+    /**
+     * Creates and persists a course.
+     *
+     * @param request the course values
+     * @return the created course
+     */
+    public CourseResponse create(final CourseRequest request) {
+<span class="fc" id="L65">        Course course = new Course();</span>
+<span class="fc" id="L66">        apply(course, request);</span>
+<span class="fc" id="L67">        return CourseResponse.from(courseRepository.save(course));</span>
+    }
+
+    /**
+     * Returns a single course.
+     *
+     * @param id the course id
+     * @return the course
+     * @throws NotFoundException if no course has the given id
+     */
+    @Transactional(readOnly = true)
+    public CourseResponse get(final Long id) {
+<span class="fc" id="L79">        return CourseResponse.from(findCourse(id));</span>
+    }
+
+    /**
+     * Lists courses, optionally filtered by title substring and code.
+     *
+     * @param title a case-insensitive title fragment, or null or blank
+     * @param code  an exact course code, or null or blank
+     * @return the matching courses ordered by title
+     */
+    @Transactional(readOnly = true)
+    public List&lt;CourseResponse&gt; list(final String title, final String code) {
+<span class="fc" id="L91">        String normalizedTitle = blankToNull(title);</span>
+<span class="fc" id="L92">        String normalizedCode = blankToNull(code);</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        List&lt;Course&gt; courses = normalizedCode == null</span>
+<span class="fc" id="L94">                ? courseRepository.findAllByOrderByTitleAsc()</span>
+<span class="fc" id="L95">                : courseRepository.findByCodeOrderByTitleAsc(normalizedCode);</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        if (normalizedTitle != null) {</span>
+            // Titles are compared here, not in the query: SQLite's upper()
+            // and lower() only change ASCII letters.
+<span class="fc" id="L99">            String wanted = normalizedTitle.toLowerCase(Locale.ROOT);</span>
+<span class="fc" id="L100">            courses = courses.stream()</span>
+<span class="fc" id="L101">                    .filter(course -&gt; course.getTitle()</span>
+<span class="fc" id="L102">                            .toLowerCase(Locale.ROOT).contains(wanted))</span>
+<span class="fc" id="L103">                    .toList();</span>
+        }
+<span class="fc" id="L105">        return courses.stream().map(CourseResponse::from).toList();</span>
+    }
+
+    /**
+     * Replaces a course.
+     *
+     * @param id      the course id
+     * @param request the new course values
+     * @return the updated course
+     * @throws NotFoundException if no course has the given id
+     */
+    public CourseResponse update(final Long id, final CourseRequest request) {
+<span class="fc" id="L117">        Course course = findCourse(id);</span>
+<span class="fc" id="L118">        apply(course, request);</span>
+<span class="fc" id="L119">        return CourseResponse.from(courseRepository.save(course));</span>
+    }
+
+    /**
+     * Deletes a course.
+     *
+     * @param id the course id
+     * @throws NotFoundException if no course has the given id
+     * @throws ConflictException if the course still has enrollments,
+     *                           coursework, or sessions
+     */
+    public void delete(final Long id) {
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (!courseRepository.existsById(id)) {</span>
+<span class="fc" id="L132">            throw new NotFoundException(&quot;Course not found&quot;);</span>
+        }
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        if (enrollmentRepository.existsByCourseId(id)) {</span>
+<span class="fc" id="L135">            throw new ConflictException(</span>
+                    &quot;Course cannot be deleted while enrollments exist&quot;);
+        }
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        if (courseworkRepository.existsByCourseId(id)) {</span>
+<span class="fc" id="L139">            throw new ConflictException(</span>
+                    &quot;Course cannot be deleted while coursework exists&quot;);
+        }
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        if (sessionRepository.existsByCourseId(id)) {</span>
+<span class="fc" id="L143">            throw new ConflictException(</span>
+                    &quot;Course cannot be deleted while sessions exist&quot;);
+        }
+<span class="fc" id="L146">        courseRepository.deleteById(id);</span>
+<span class="fc" id="L147">    }</span>
+
+    private Course findCourse(final Long id) {
+<span class="fc" id="L150">        return courseRepository.findById(id)</span>
+<span class="fc" id="L151">                .orElseThrow(() -&gt; new NotFoundException(&quot;Course not found&quot;));</span>
+    }
+
+    private void apply(final Course course, final CourseRequest request) {
+<span class="fc" id="L155">        course.setCode(blankToNull(request.code()));</span>
+<span class="fc" id="L156">        course.setTitle(request.title());</span>
+<span class="fc" id="L157">        course.setTermStart(request.termStart());</span>
+<span class="fc" id="L158">        course.setTermEnd(request.termEnd());</span>
+<span class="fc" id="L159">    }</span>
+
+    private static String blankToNull(final String value) {
+<span class="fc bfc" id="L162" title="All 4 branches covered.">        if (value == null || value.isBlank()) {</span>
+<span class="fc" id="L163">            return null;</span>
+        }
+<span class="fc" id="L165">        return value.trim();</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

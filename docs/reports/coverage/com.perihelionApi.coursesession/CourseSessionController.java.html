@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CourseSessionController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.coursesession</a> &gt; <span class="el_source">CourseSessionController.java</span></div><h1>CourseSessionController.java</h1><pre class="source lang-java linenums">// Wrote file with github copilot used 6 credits
+package com.perihelionApi.coursesession;
+
+import java.util.List;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
+
+/**
+ * REST endpoints for course meeting times and calendar export.
+ */
+@RestController
+@RequestMapping(&quot;/api/courses/{courseId}&quot;)
+public class CourseSessionController {
+
+    /** Business logic for course meetings. */
+    private final CourseSessionService sessionService;
+
+    /**
+     * Creates the controller.
+     *
+     * @param newSessionService course meeting service
+     */
+    public CourseSessionController(
+<span class="fc" id="L37">            final CourseSessionService newSessionService) {</span>
+<span class="fc" id="L38">        this.sessionService = newSessionService;</span>
+<span class="fc" id="L39">    }</span>
+
+    /**
+     * Creates a meeting time.
+     *
+     * @param courseId the course identifier
+     * @param request  meeting time values
+     * @return the created meeting time
+     */
+    @PostMapping(&quot;/sessions&quot;)
+    public ResponseEntity&lt;CourseSessionResponse&gt; create(
+            @PathVariable final Long courseId,
+            @Valid @RequestBody final CourseSessionRequest request) {
+<span class="fc" id="L52">        return ResponseEntity.status(HttpStatus.CREATED)</span>
+<span class="fc" id="L53">                .body(sessionService.create(courseId, request));</span>
+    }
+
+    /**
+     * Lists a course's meeting times.
+     *
+     * @param courseId the course identifier
+     * @return ordered meeting times
+     */
+    @GetMapping(&quot;/sessions&quot;)
+    public List&lt;CourseSessionResponse&gt; list(
+            @PathVariable final Long courseId) {
+<span class="fc" id="L65">        return sessionService.list(courseId);</span>
+    }
+
+    /**
+     * Updates a meeting time.
+     *
+     * @param courseId  the course identifier
+     * @param sessionId the session identifier
+     * @param request   replacement values
+     * @return the updated meeting time
+     */
+    @PutMapping(&quot;/sessions/{sessionId}&quot;)
+    public CourseSessionResponse update(@PathVariable final Long courseId,
+            @PathVariable final Long sessionId,
+            @Valid @RequestBody final CourseSessionRequest request) {
+<span class="fc" id="L80">        return sessionService.update(courseId, sessionId, request);</span>
+    }
+
+    /**
+     * Deletes a meeting time.
+     *
+     * @param courseId  the course identifier
+     * @param sessionId the session identifier
+     * @return a 204 response
+     */
+    @DeleteMapping(&quot;/sessions/{sessionId}&quot;)
+    public ResponseEntity&lt;Void&gt; delete(@PathVariable final Long courseId,
+            @PathVariable final Long sessionId) {
+<span class="fc" id="L93">        sessionService.delete(courseId, sessionId);</span>
+<span class="fc" id="L94">        return ResponseEntity.noContent().build();</span>
+    }
+
+    /**
+     * Exports the course's meeting times to an iCalendar file.
+     *
+     * @param courseId the course identifier
+     * @return a downloadable calendar file
+     */
+    @GetMapping(value = &quot;/calendar.ics&quot;, produces = &quot;text/calendar&quot;)
+    public ResponseEntity&lt;String&gt; exportCalendar(
+            @PathVariable final Long courseId) {
+<span class="fc" id="L106">        String calendar = sessionService.exportCalendar(courseId);</span>
+<span class="fc" id="L107">        return ResponseEntity.ok()</span>
+<span class="fc" id="L108">                .contentType(MediaType.parseMediaType(</span>
+                        &quot;text/calendar;charset=UTF-8&quot;))
+<span class="fc" id="L110">                .header(HttpHeaders.CONTENT_DISPOSITION,</span>
+                        &quot;attachment; filename=\&quot;course-&quot; + courseId
+                                + &quot;.ics\&quot;&quot;)
+<span class="fc" id="L113">                .body(calendar);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

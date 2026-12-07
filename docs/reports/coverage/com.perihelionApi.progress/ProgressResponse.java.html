@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProgressResponse.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.progress</a> &gt; <span class="el_source">ProgressResponse.java</span></div><h1>ProgressResponse.java</h1><pre class="source lang-java linenums">/* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+package com.perihelionApi.progress;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import com.perihelionApi.workload.WorkloadResponse.HardestWeek;
+
+/**
+ * Completion, grade trend, and remaining workload for an enrollment.
+ *
+ * @param enrollmentId the enrollment identifier
+ * @param from the first included UTC date
+ * @param to the last included UTC date
+ * @param itemsDue coursework deadlines in the window
+ * @param itemsWithElapsedDeadlines due items whose deadlines have elapsed
+ * @param onTimeSubmissionCount elapsed items submitted by their deadlines
+ * @param onTimeCompletionRate fraction between zero and one, or null
+ * @param averageGradePercentage average of recorded coursework grades, or null
+ * @param gradeChangePercentagePoints second-half minus first-half average
+ * @param weeklyWorkload remaining workload scores for the requested weeks
+ * @param hardestWeek highest-scoring week of remaining workload, or null
+ */
+<span class="fc" id="L25">public record ProgressResponse(Long enrollmentId, LocalDate from, LocalDate to,</span>
+        long itemsDue, long itemsWithElapsedDeadlines,
+        long onTimeSubmissionCount, BigDecimal onTimeCompletionRate,
+        BigDecimal averageGradePercentage,
+        BigDecimal gradeChangePercentagePoints,
+        List&lt;WeeklyWorkload&gt; weeklyWorkload, HardestWeek hardestWeek) {
+
+    /**
+     * A week's remaining workload score.
+     *
+     * @param weekStart Monday of the week
+     * @param weekEnd Sunday of the week
+     * @param score remaining workload points in the week
+     */
+<span class="fc" id="L39">    public record WeeklyWorkload(LocalDate weekStart, LocalDate weekEnd,</span>
+            BigDecimal score) {
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

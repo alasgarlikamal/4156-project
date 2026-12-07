@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GradeSummaryService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.gradesummary</a> &gt; <span class="el_source">GradeSummaryService.java</span></div><h1>GradeSummaryService.java</h1><pre class="source lang-java linenums">/* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
+package com.perihelionApi.gradesummary;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.perihelionApi.common.BadRequestException;
+import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.course.CourseRepository;
+import com.perihelionApi.coursework.Coursework;
+import com.perihelionApi.enrollment.EnrollmentRepository;
+import com.perihelionApi.submission.Submission;
+import com.perihelionApi.submission.SubmissionRepository;
+
+/** Calculates summaries from the latest recorded submission grades. */
+@Service
+@Transactional(readOnly = true)
+public class GradeSummaryService {
+
+    /** Decimal places returned for averages. */
+    private static final int AVERAGE_SCALE = 2;
+
+    /** Enrollment lookup. */
+    private final EnrollmentRepository enrollmentRepository;
+
+    /** Course lookup. */
+    private final CourseRepository courseRepository;
+
+    /** Grade source. */
+    private final SubmissionRepository submissionRepository;
+
+    /**
+     * Creates the grade summary service.
+     *
+     * @param enrollmentRepository the enrollment repository
+     * @param courseRepository the course repository
+     * @param submissionRepository the submission repository
+     */
+    public GradeSummaryService(final EnrollmentRepository enrollmentRepository,
+            final CourseRepository courseRepository,
+<span class="fc" id="L53">            final SubmissionRepository submissionRepository) {</span>
+<span class="fc" id="L54">        this.enrollmentRepository = enrollmentRepository;</span>
+<span class="fc" id="L55">        this.courseRepository = courseRepository;</span>
+<span class="fc" id="L56">        this.submissionRepository = submissionRepository;</span>
+<span class="fc" id="L57">    }</span>
+
+    /**
+     * Calculates an enrollment's average and coursework grade history.
+     *
+     * @param enrollmentId the enrollment identifier
+     * @param from the first included UTC date
+     * @param to the last included UTC date
+     * @return the enrollment summary
+     */
+    public GradeSummaryResponse summarizeEnrollment(final Long enrollmentId,
+            final LocalDate from, final LocalDate to) {
+<span class="fc" id="L69">        validateRange(from, to);</span>
+<span class="fc" id="L70">        Long courseId = enrollmentRepository.findById(enrollmentId)</span>
+<span class="fc" id="L71">                .orElseThrow(() -&gt; new NotFoundException(</span>
+                        &quot;Enrollment not found: &quot; + enrollmentId))
+<span class="fc" id="L73">                .getCourse().getId();</span>
+<span class="fc" id="L74">        List&lt;GradeHistoryEntry&gt; history = qualifyingGrades(submissionRepository</span>
+<span class="fc" id="L75">                .findByEnrollmentIdOrderByIdAsc(enrollmentId),</span>
+                courseId, from, to)
+<span class="fc" id="L77">                .stream()</span>
+<span class="fc" id="L78">                .map(GradeSummaryService::historyEntry)</span>
+<span class="fc" id="L79">                .sorted(Comparator.comparing(GradeHistoryEntry::dueDate)</span>
+<span class="fc" id="L80">                        .thenComparing(GradeHistoryEntry::courseworkId))</span>
+<span class="fc" id="L81">                .toList();</span>
+<span class="fc" id="L82">        return new GradeSummaryResponse(enrollmentId, from, to,</span>
+<span class="fc" id="L83">                responseAverage(gradeValues(history)), history.size(), history);</span>
+    }
+
+    /**
+     * Compares two groups of recorded grades, rounding after subtraction.
+     *
+     * @param first the earlier grades
+     * @param second the later grades
+     * @return change in percentage points, or null if either group is empty
+     */
+    public static BigDecimal changeInAverage(
+            final List&lt;GradeHistoryEntry&gt; first,
+            final List&lt;GradeHistoryEntry&gt; second) {
+<span class="fc bfc" id="L96" title="All 4 branches covered.">        if (first.isEmpty() || second.isEmpty()) {</span>
+<span class="fc" id="L97">            return null;</span>
+        }
+<span class="fc" id="L99">        BigDecimal firstCount = BigDecimal.valueOf(first.size());</span>
+<span class="fc" id="L100">        BigDecimal secondCount = BigDecimal.valueOf(second.size());</span>
+<span class="fc" id="L101">        BigDecimal difference = sum(gradeValues(second)).multiply(firstCount)</span>
+<span class="fc" id="L102">                .subtract(sum(gradeValues(first)).multiply(secondCount));</span>
+<span class="fc" id="L103">        return difference.divide(firstCount.multiply(secondCount),</span>
+                AVERAGE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Calculates a class average with equal weight per contributing student.
+     *
+     * @param courseId the course identifier
+     * @param from the first included UTC date
+     * @param to the last included UTC date
+     * @return the course summary
+     */
+    public CourseGradeSummaryResponse summarizeCourse(final Long courseId,
+            final LocalDate from, final LocalDate to) {
+<span class="fc" id="L117">        validateRange(from, to);</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        if (!courseRepository.existsById(courseId)) {</span>
+<span class="fc" id="L119">            throw new NotFoundException(&quot;Course not found: &quot; + courseId);</span>
+        }
+<span class="fc" id="L121">        Map&lt;Long, List&lt;BigDecimal&gt;&gt; gradesByEnrollment = qualifyingGrades(</span>
+<span class="fc" id="L122">                submissionRepository.findForGradeSummaryByCourseId(courseId),</span>
+<span class="fc" id="L123">                courseId, from, to).stream()</span>
+<span class="fc" id="L124">                .collect(Collectors.groupingBy(</span>
+<span class="fc" id="L125">                        submission -&gt; submission.getEnrollment().getId(),</span>
+<span class="fc" id="L126">                        Collectors.mapping(</span>
+<span class="fc" id="L127">                                s -&gt; BigDecimal.valueOf(s.getGrade()),</span>
+<span class="fc" id="L128">                                Collectors.toList())));</span>
+<span class="fc" id="L129">        return new CourseGradeSummaryResponse(courseId, from, to,</span>
+<span class="fc" id="L130">                averageOfAverages(gradesByEnrollment.values()),</span>
+<span class="fc" id="L131">                gradesByEnrollment.size());</span>
+    }
+
+    // Each student's average is sum/count. The sums are rewritten over the
+    // least common multiple of the counts and added exactly, so the only
+    // rounding is the final division.
+    private static BigDecimal averageOfAverages(
+            final Collection&lt;List&lt;BigDecimal&gt;&gt; gradesByStudent) {
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        if (gradesByStudent.isEmpty()) {</span>
+<span class="fc" id="L140">            return null;</span>
+        }
+<span class="fc" id="L142">        BigInteger commonCount = BigInteger.ONE;</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        for (List&lt;BigDecimal&gt; grades : gradesByStudent) {</span>
+<span class="fc" id="L144">            BigInteger count = BigInteger.valueOf(grades.size());</span>
+<span class="fc" id="L145">            commonCount = commonCount.multiply(count)</span>
+<span class="fc" id="L146">                    .divide(commonCount.gcd(count));</span>
+<span class="fc" id="L147">        }</span>
+<span class="fc" id="L148">        BigDecimal scaledTotal = BigDecimal.ZERO;</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        for (List&lt;BigDecimal&gt; grades : gradesByStudent) {</span>
+<span class="fc" id="L150">            BigInteger share = commonCount</span>
+<span class="fc" id="L151">                    .divide(BigInteger.valueOf(grades.size()));</span>
+<span class="fc" id="L152">            scaledTotal = scaledTotal.add(</span>
+<span class="fc" id="L153">                    sum(grades).multiply(new BigDecimal(share)));</span>
+<span class="fc" id="L154">        }</span>
+<span class="fc" id="L155">        BigDecimal divisor = new BigDecimal(commonCount</span>
+<span class="fc" id="L156">                .multiply(BigInteger.valueOf(gradesByStudent.size())));</span>
+<span class="fc" id="L157">        return scaledTotal.divide(divisor, AVERAGE_SCALE,</span>
+                RoundingMode.HALF_UP);
+    }
+
+    private static void validateRange(final LocalDate from,
+            final LocalDate to) {
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        if (from.isAfter(to)) {</span>
+<span class="fc" id="L164">            throw new BadRequestException(&quot;from must be on or before to&quot;);</span>
+        }
+<span class="fc" id="L166">    }</span>
+
+    private static List&lt;Submission&gt; qualifyingGrades(
+            final List&lt;Submission&gt; submissions, final Long courseId,
+            final LocalDate from, final LocalDate to) {
+<span class="fc" id="L171">        return submissions.stream()</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                .filter(submission -&gt; submission.getGrade() != null)</span>
+<span class="fc" id="L173">                .filter(submission -&gt; courseId.equals(</span>
+<span class="fc" id="L174">                        submission.getCoursework().getCourse().getId()))</span>
+<span class="fc" id="L175">                .filter(submission -&gt; {</span>
+<span class="fc" id="L176">                    LocalDate due = LocalDate.ofInstant(</span>
+<span class="fc" id="L177">                            submission.getCoursework().getDeadline(),</span>
+                            ZoneOffset.UTC);
+<span class="fc bfc" id="L179" title="All 4 branches covered.">                    return !due.isBefore(from) &amp;&amp; !due.isAfter(to);</span>
+                })
+<span class="fc" id="L181">                .toList();</span>
+    }
+
+    private static GradeHistoryEntry historyEntry(
+            final Submission submission) {
+<span class="fc" id="L186">        Coursework coursework = submission.getCoursework();</span>
+<span class="fc" id="L187">        return new GradeHistoryEntry(coursework.getId(), coursework.getTitle(),</span>
+<span class="fc" id="L188">                coursework.getDeadline(), submission.getGrade());</span>
+    }
+
+    private static BigDecimal responseAverage(final List&lt;BigDecimal&gt; grades) {
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        if (grades.isEmpty()) {</span>
+<span class="fc" id="L193">            return null;</span>
+        }
+<span class="fc" id="L195">        return sum(grades).divide(BigDecimal.valueOf(grades.size()),</span>
+                AVERAGE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static List&lt;BigDecimal&gt; gradeValues(
+            final List&lt;GradeHistoryEntry&gt; history) {
+<span class="fc" id="L201">        return history.stream()</span>
+<span class="fc" id="L202">                .map(entry -&gt; BigDecimal.valueOf(entry.grade()))</span>
+<span class="fc" id="L203">                .toList();</span>
+    }
+
+    private static BigDecimal sum(final List&lt;BigDecimal&gt; grades) {
+<span class="fc" id="L207">        return grades.stream().reduce(BigDecimal.ZERO, BigDecimal::add);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

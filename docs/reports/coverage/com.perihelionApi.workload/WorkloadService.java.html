@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorkloadService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.workload</a> &gt; <span class="el_source">WorkloadService.java</span></div><h1>WorkloadService.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Enrollment workload analysis
+        copilot wrote this file, 81k tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
+ */
+package com.perihelionApi.workload;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.perihelionApi.common.BadRequestException;
+import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.coursework.Coursework;
+import com.perihelionApi.coursework.CourseworkKind;
+import com.perihelionApi.coursework.CourseworkRepository;
+import com.perihelionApi.enrollment.Enrollment;
+import com.perihelionApi.enrollment.EnrollmentRepository;
+import com.perihelionApi.submission.Submission;
+import com.perihelionApi.submission.SubmissionRepository;
+import com.perihelionApi.task.Task;
+import com.perihelionApi.task.TaskRepository;
+import com.perihelionApi.workload.WorkloadResponse.HardestWeek;
+import com.perihelionApi.workload.WorkloadResponse.Item;
+import com.perihelionApi.workload.WorkloadResponse.Week;
+
+/**
+ * Calculates explainable weekly workload scores for an enrollment.
+ */
+@Service
+@Transactional(readOnly = true)
+public class WorkloadService {
+
+        /** Zero workload value. */
+<span class="fc" id="L50">        private static final BigDecimal ZERO = BigDecimal.ZERO;</span>
+        /** Weight applied to exam effort. */
+<span class="fc" id="L52">        private static final BigDecimal EXAM_WEIGHT = new BigDecimal(&quot;1.25&quot;);</span>
+        /** Weight applied to assignment effort. */
+<span class="fc" id="L54">        private static final BigDecimal ASSIGNMENT_WEIGHT = BigDecimal.ONE;</span>
+        /** Bonus for each additional deadline in one week. */
+<span class="fc" id="L56">        private static final BigDecimal CLUSTER_BONUS = new BigDecimal(&quot;2.00&quot;);</span>
+
+    /** The most days one analysis may cover, counting both ends. */
+    public static final int MAX_RANGE_DAYS = 366;
+
+    /** The first date an analysis range may use. */
+<span class="fc" id="L62">    public static final LocalDate MIN_DATE = LocalDate.parse(&quot;0001-01-01&quot;);</span>
+
+    /** The last date an analysis range may use. */
+<span class="fc" id="L65">    public static final LocalDate MAX_DATE = LocalDate.parse(&quot;9999-12-31&quot;);</span>
+
+        /** Enrollment persistence. */
+    private final EnrollmentRepository enrollmentRepository;
+        /** Coursework persistence. */
+    private final CourseworkRepository courseworkRepository;
+        /** Task persistence. */
+    private final TaskRepository taskRepository;
+        /** Submission persistence. */
+    private final SubmissionRepository submissionRepository;
+
+    /**
+     * Creates the workload service.
+     *
+     * @param enrollmentRepository enrollment persistence
+     * @param courseworkRepository coursework persistence
+     * @param taskRepository       task persistence
+     * @param submissionRepository submission persistence
+     */
+    public WorkloadService(final EnrollmentRepository enrollmentRepository,
+            final CourseworkRepository courseworkRepository,
+            final TaskRepository taskRepository,
+<span class="fc" id="L87">            final SubmissionRepository submissionRepository) {</span>
+<span class="fc" id="L88">        this.enrollmentRepository = enrollmentRepository;</span>
+<span class="fc" id="L89">        this.courseworkRepository = courseworkRepository;</span>
+<span class="fc" id="L90">        this.taskRepository = taskRepository;</span>
+<span class="fc" id="L91">        this.submissionRepository = submissionRepository;</span>
+<span class="fc" id="L92">    }</span>
+
+    /**
+     * Scores planned tasks and coursework deadlines over an inclusive range.
+     *
+     * @param enrollmentId the enrollment id
+     * @param from         the first date to include
+     * @param to           the last date to include
+     * @return the workload analysis
+     * @throws BadRequestException if the range is reversed or too long
+     * @throws NotFoundException   if the enrollment does not exist
+     */
+    public WorkloadResponse analyze(final Long enrollmentId,
+            final LocalDate from, final LocalDate to) {
+<span class="fc" id="L106">        requireValidRange(from, to);</span>
+
+<span class="fc" id="L108">        Enrollment enrollment = enrollmentRepository.findById(enrollmentId)</span>
+<span class="fc" id="L109">                .orElseThrow(</span>
+<span class="fc" id="L110">                        () -&gt; new NotFoundException(&quot;Enrollment not found&quot;));</span>
+<span class="fc" id="L111">        List&lt;Coursework&gt; courseworks = courseworkRepository.search(</span>
+<span class="fc" id="L112">                enrollment.getCourse().getId(), null);</span>
+<span class="fc" id="L113">        List&lt;Task&gt; tasks = taskRepository.search(enrollmentId, null, null);</span>
+<span class="fc" id="L114">        List&lt;Submission&gt; submissions = submissionRepository</span>
+<span class="fc" id="L115">                .findByEnrollmentIdOrderByIdAsc(enrollmentId);</span>
+<span class="fc" id="L116">        Set&lt;Long&gt; submittedCourseworkIds = submissions.stream()</span>
+<span class="fc" id="L117">                .map(submission -&gt; submission.getCoursework().getId())</span>
+<span class="fc" id="L118">                .collect(Collectors.toSet());</span>
+
+<span class="fc" id="L120">        Map&lt;LocalDate, WeekAccumulator&gt; weeks = createWeeks(from, to);</span>
+<span class="fc" id="L121">        Map&lt;Long, BigDecimal&gt; totalTaskHours = totalTaskHours(tasks,</span>
+                submittedCourseworkIds);
+<span class="fc" id="L123">        addCourseworkDeadlines(courseworks, submittedCourseworkIds,</span>
+                totalTaskHours, from, to, weeks);
+<span class="fc" id="L125">        addTasks(tasks, submittedCourseworkIds, from, to, weeks);</span>
+
+<span class="fc" id="L127">        List&lt;Week&gt; weeklyResults = weeks.values().stream()</span>
+<span class="fc" id="L128">                .map(WeekAccumulator::toResponse)</span>
+<span class="fc" id="L129">                .toList();</span>
+<span class="fc" id="L130">        HardestWeek hardestWeek = findHardestWeek(weeklyResults);</span>
+<span class="fc" id="L131">        return new WorkloadResponse(enrollmentId, from, to, weeklyResults,</span>
+                hardestWeek);
+    }
+
+    /**
+     * Checks an inclusive analysis range. The length limit bounds the work
+     * done per request and the size of the response. The date limits keep
+     * the week and day arithmetic inside what LocalDate can represent.
+     *
+     * @param from the first date to include
+     * @param to   the last date to include
+     * @throws BadRequestException if the range is reversed, uses a date
+     *                             outside {@link #MIN_DATE} through
+     *                             {@link #MAX_DATE}, or covers more than
+     *                             {@link #MAX_RANGE_DAYS} days
+     */
+    public static void requireValidRange(final LocalDate from,
+            final LocalDate to) {
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (from.isAfter(to)) {</span>
+<span class="fc" id="L150">            throw new BadRequestException(</span>
+                    &quot;from must be on or before to&quot;);
+        }
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        if (ChronoUnit.DAYS.between(from, to) &gt;= MAX_RANGE_DAYS) {</span>
+<span class="fc" id="L154">            throw new BadRequestException(&quot;range must not cover more than &quot;</span>
+                    + MAX_RANGE_DAYS + &quot; days&quot;);
+        }
+<span class="fc bfc" id="L157" title="All 4 branches covered.">        if (from.isBefore(MIN_DATE) || to.isAfter(MAX_DATE)) {</span>
+<span class="fc" id="L158">            throw new BadRequestException(&quot;dates must be from &quot; + MIN_DATE</span>
+                    + &quot; through &quot; + MAX_DATE);
+        }
+<span class="fc" id="L161">    }</span>
+
+    private static Map&lt;LocalDate, WeekAccumulator&gt; createWeeks(
+            final LocalDate from, final LocalDate to) {
+<span class="fc" id="L165">        LocalDate firstMonday = from.with(</span>
+<span class="fc" id="L166">                TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));</span>
+<span class="fc" id="L167">        LocalDate lastMonday = to.with(</span>
+<span class="fc" id="L168">                TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));</span>
+<span class="fc" id="L169">        Map&lt;LocalDate, WeekAccumulator&gt; weeks = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L170">        for (LocalDate monday = firstMonday;</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">                !monday.isAfter(lastMonday); monday = monday.plusWeeks(1)) {</span>
+<span class="fc" id="L172">            weeks.put(monday, new WeekAccumulator(monday));</span>
+        }
+<span class="fc" id="L174">        return weeks;</span>
+    }
+
+    private static Map&lt;Long, BigDecimal&gt; totalTaskHours(
+            final List&lt;Task&gt; tasks, final Set&lt;Long&gt; submittedCourseworkIds) {
+<span class="fc" id="L179">        Map&lt;Long, BigDecimal&gt; totals = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">        for (Task task : tasks) {</span>
+<span class="fc" id="L181">            Long courseworkId = task.getCoursework().getId();</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">            if (!submittedCourseworkIds.contains(courseworkId)) {</span>
+<span class="fc" id="L183">                totals.merge(courseworkId, task.getEstimatedWorkHours(),</span>
+                        BigDecimal::add);
+            }
+<span class="fc" id="L186">        }</span>
+<span class="fc" id="L187">        return totals;</span>
+    }
+
+    private static void addCourseworkDeadlines(
+            final List&lt;Coursework&gt; courseworks,
+            final Set&lt;Long&gt; submittedCourseworkIds,
+            final Map&lt;Long, BigDecimal&gt; totalTaskHours,
+            final LocalDate from, final LocalDate to,
+            final Map&lt;LocalDate, WeekAccumulator&gt; weeks) {
+<span class="fc" id="L196">        List&lt;Coursework&gt; dueCoursework = courseworks.stream()</span>
+<span class="fc" id="L197">                .filter(coursework -&gt; !submittedCourseworkIds</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                        .contains(coursework.getId()))</span>
+<span class="fc" id="L199">                .filter(coursework -&gt; isInRange(deadlineDate(coursework),</span>
+                        from, to))
+<span class="fc" id="L201">                .sorted(Comparator.comparing(Coursework::getDeadline)</span>
+<span class="fc" id="L202">                        .thenComparing(Coursework::getId))</span>
+<span class="fc" id="L203">                .toList();</span>
+
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        for (Coursework coursework : dueCoursework) {</span>
+<span class="fc" id="L206">            LocalDate date = deadlineDate(coursework);</span>
+<span class="fc" id="L207">            WeekAccumulator week = weeks.get(weekStart(date));</span>
+<span class="fc" id="L208">            BigDecimal plannedHours = totalTaskHours.getOrDefault(</span>
+<span class="fc" id="L209">                    coursework.getId(), ZERO);</span>
+<span class="fc" id="L210">            BigDecimal remainingHours = coursework.getEstimatedEffortHours()</span>
+<span class="fc" id="L211">                    .subtract(plannedHours).max(ZERO);</span>
+<span class="fc" id="L212">            BigDecimal weightedHours = weight(remainingHours,</span>
+<span class="fc" id="L213">                    coursework.getKind());</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">            BigDecimal bonus = week.deadlineCount == 0</span>
+<span class="fc" id="L215">                    ? ZERO : CLUSTER_BONUS;</span>
+<span class="fc" id="L216">            week.deadlineCount++;</span>
+<span class="fc" id="L217">            week.addItem(new Item(&quot;COURSEWORK_DEADLINE&quot;, coursework.getId(),</span>
+<span class="fc" id="L218">                    coursework.getId(), coursework.getTitle(),</span>
+<span class="fc" id="L219">                    coursework.getKind(), date, round(remainingHours),</span>
+<span class="fc" id="L220">                    round(weightedHours.add(bonus))), weightedHours, bonus);</span>
+<span class="fc" id="L221">        }</span>
+<span class="fc" id="L222">    }</span>
+
+    private static void addTasks(final List&lt;Task&gt; tasks,
+            final Set&lt;Long&gt; submittedCourseworkIds, final LocalDate from,
+            final LocalDate to,
+            final Map&lt;LocalDate, WeekAccumulator&gt; weeks) {
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        for (Task task : tasks) {</span>
+<span class="fc" id="L229">            Coursework coursework = task.getCoursework();</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">            if (submittedCourseworkIds.contains(coursework.getId())</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">                    || !isInRange(task.getTargetDate(), from, to)) {</span>
+<span class="fc" id="L232">                continue;</span>
+            }
+<span class="fc" id="L234">            BigDecimal effort = task.getEstimatedWorkHours();</span>
+<span class="fc" id="L235">            BigDecimal contribution = weight(effort, coursework.getKind());</span>
+<span class="fc" id="L236">            WeekAccumulator week = weeks.get(weekStart(task.getTargetDate()));</span>
+<span class="fc" id="L237">            week.addItem(new Item(&quot;TASK&quot;, task.getId(), coursework.getId(),</span>
+<span class="fc" id="L238">                    task.getTitle(), coursework.getKind(), task.getTargetDate(),</span>
+<span class="fc" id="L239">                    round(effort), round(contribution)), contribution, ZERO);</span>
+<span class="fc" id="L240">        }</span>
+<span class="fc" id="L241">    }</span>
+
+    private static HardestWeek findHardestWeek(final List&lt;Week&gt; weeks) {
+<span class="fc" id="L244">        Week hardest = null;</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        for (Week week : weeks) {</span>
+<span class="fc bfc" id="L246" title="All 4 branches covered.">            if (week.score().signum() &gt; 0</span>
+                    &amp;&amp; (hardest == null
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">                    || week.score().compareTo(hardest.score()) &gt; 0)) {</span>
+<span class="fc" id="L249">                hardest = week;</span>
+            }
+<span class="fc" id="L251">        }</span>
+<span class="fc bfc" id="L252" title="All 2 branches covered.">        return hardest == null ? null : new HardestWeek(hardest.weekStart(),</span>
+<span class="fc" id="L253">                hardest.weekEnd(), hardest.score());</span>
+    }
+
+    private static LocalDate deadlineDate(final Coursework coursework) {
+<span class="fc" id="L257">        return coursework.getDeadline().atZone(ZoneOffset.UTC).toLocalDate();</span>
+    }
+
+    private static boolean isInRange(final LocalDate date,
+            final LocalDate from, final LocalDate to) {
+<span class="fc bfc" id="L262" title="All 4 branches covered.">        return !date.isBefore(from) &amp;&amp; !date.isAfter(to);</span>
+    }
+
+    private static LocalDate weekStart(final LocalDate date) {
+<span class="fc" id="L266">        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));</span>
+    }
+
+    private static BigDecimal weight(final BigDecimal hours,
+            final CourseworkKind kind) {
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        BigDecimal multiplier = kind == CourseworkKind.EXAM</span>
+<span class="fc" id="L272">                ? EXAM_WEIGHT : ASSIGNMENT_WEIGHT;</span>
+<span class="fc" id="L273">        return hours.multiply(multiplier);</span>
+    }
+
+    private static BigDecimal round(final BigDecimal value) {
+<span class="fc" id="L277">        return value.setScale(2, RoundingMode.HALF_UP);</span>
+    }
+
+    private static final class WeekAccumulator {
+
+        /** Monday identifying this accumulator's week. */
+        private final LocalDate weekStart;
+        /** Items contributing to this week's score. */
+<span class="fc" id="L285">        private final List&lt;Item&gt; items = new ArrayList&lt;&gt;();</span>
+        /** Weighted effort accumulated for the week. */
+<span class="fc" id="L287">        private BigDecimal weightedEffortHours = ZERO;</span>
+        /** Deadline clustering points accumulated for the week. */
+<span class="fc" id="L289">        private BigDecimal clusteringBonus = ZERO;</span>
+        /** Number of distinct coursework deadlines in the week. */
+        private int deadlineCount;
+
+<span class="fc" id="L293">        WeekAccumulator(final LocalDate weekStart) {</span>
+<span class="fc" id="L294">            this.weekStart = weekStart;</span>
+<span class="fc" id="L295">        }</span>
+
+        void addItem(final Item item, final BigDecimal weightedEffort,
+                final BigDecimal bonus) {
+<span class="fc" id="L299">            items.add(item);</span>
+<span class="fc" id="L300">            weightedEffortHours = weightedEffortHours.add(weightedEffort);</span>
+<span class="fc" id="L301">            clusteringBonus = clusteringBonus.add(bonus);</span>
+<span class="fc" id="L302">        }</span>
+
+        Week toResponse() {
+<span class="fc" id="L305">            List&lt;Item&gt; sortedItems = items.stream()</span>
+<span class="fc" id="L306">                    .sorted(Comparator.comparing(Item::date)</span>
+<span class="fc" id="L307">                            .thenComparing(Item::type)</span>
+<span class="fc" id="L308">                            .thenComparing(Item::id))</span>
+<span class="fc" id="L309">                    .toList();</span>
+<span class="fc" id="L310">            BigDecimal roundedEffort = round(weightedEffortHours);</span>
+<span class="fc" id="L311">            BigDecimal roundedBonus = round(clusteringBonus);</span>
+<span class="fc" id="L312">            return new Week(weekStart, weekStart.plusDays(6),</span>
+<span class="fc" id="L313">                    round(roundedEffort.add(roundedBonus)), roundedEffort,</span>
+                    deadlineCount, roundedBonus, sortedItems);
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

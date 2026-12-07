@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProgressService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.progress</a> &gt; <span class="el_source">ProgressService.java</span></div><h1>ProgressService.java</h1><pre class="source lang-java linenums">/* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
+package com.perihelionApi.progress;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.coursework.Coursework;
+import com.perihelionApi.coursework.CourseworkRepository;
+import com.perihelionApi.enrollment.EnrollmentRepository;
+import com.perihelionApi.gradesummary.GradeHistoryEntry;
+import com.perihelionApi.gradesummary.GradeSummaryResponse;
+import com.perihelionApi.gradesummary.GradeSummaryService;
+import com.perihelionApi.progress.ProgressResponse.WeeklyWorkload;
+import com.perihelionApi.submission.Submission;
+import com.perihelionApi.submission.SubmissionRepository;
+import com.perihelionApi.workload.WorkloadResponse;
+import com.perihelionApi.workload.WorkloadService;
+
+/** Combines completion, recorded grades, and remaining workload. */
+@Service
+@Transactional(readOnly = true)
+public class ProgressService {
+
+    /** Decimal places used for the on-time completion fraction. */
+    private static final int RATE_SCALE = 4;
+
+    /** Enrollment lookup. */
+    private final EnrollmentRepository enrollmentRepository;
+    /** Coursework deadline lookup. */
+    private final CourseworkRepository courseworkRepository;
+    /** Submission timestamp lookup. */
+    private final SubmissionRepository submissionRepository;
+    /** Source of grade averages and grade history. */
+    private final GradeSummaryService gradeSummaryService;
+    /** Source of weekly workload and hardest week. */
+    private final WorkloadService workloadService;
+    /** Clock used for the completion cutoff. */
+    private final Clock clock;
+
+    /**
+     * Creates the progress service.
+     *
+     * @param enrollmentRepository enrollment lookup
+     * @param courseworkRepository coursework deadline lookup
+     * @param submissionRepository submission timestamp lookup
+     * @param gradeSummaryService source of grade summaries
+     * @param workloadService source of workload analyses
+     * @param clock clock used for the completion cutoff
+     */
+    public ProgressService(final EnrollmentRepository enrollmentRepository,
+            final CourseworkRepository courseworkRepository,
+            final SubmissionRepository submissionRepository,
+            final GradeSummaryService gradeSummaryService,
+<span class="fc" id="L67">            final WorkloadService workloadService, final Clock clock) {</span>
+<span class="fc" id="L68">        this.enrollmentRepository = enrollmentRepository;</span>
+<span class="fc" id="L69">        this.courseworkRepository = courseworkRepository;</span>
+<span class="fc" id="L70">        this.submissionRepository = submissionRepository;</span>
+<span class="fc" id="L71">        this.gradeSummaryService = gradeSummaryService;</span>
+<span class="fc" id="L72">        this.workloadService = workloadService;</span>
+<span class="fc" id="L73">        this.clock = clock;</span>
+<span class="fc" id="L74">    }</span>
+
+    /**
+     * Analyzes progress for one enrollment and inclusive date window.
+     *
+     * @param enrollmentId the enrollment identifier
+     * @param from the first included date
+     * @param to the last included date
+     * @return the progress report
+     */
+    public ProgressResponse analyze(final Long enrollmentId,
+            final LocalDate from, final LocalDate to) {
+<span class="fc" id="L86">        WorkloadService.requireValidRange(from, to);</span>
+<span class="fc" id="L87">        Instant now = clock.instant();</span>
+<span class="fc" id="L88">        Long courseId = enrollmentRepository.findById(enrollmentId)</span>
+<span class="fc" id="L89">                .orElseThrow(() -&gt; new NotFoundException(</span>
+                        &quot;Enrollment not found: &quot; + enrollmentId))
+<span class="fc" id="L91">                .getCourse().getId();</span>
+<span class="fc" id="L92">        Instant start = from.atStartOfDay().toInstant(ZoneOffset.UTC);</span>
+<span class="fc" id="L93">        Instant end = to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);</span>
+<span class="fc" id="L94">        List&lt;Coursework&gt; due = courseworkRepository.search(courseId, null)</span>
+<span class="fc" id="L95">                .stream()</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                .filter(item -&gt; !item.getDeadline().isBefore(start)</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">                        &amp;&amp; item.getDeadline().isBefore(end))</span>
+<span class="fc" id="L98">                .toList();</span>
+<span class="fc" id="L99">        List&lt;Coursework&gt; elapsed = due.stream()</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">                .filter(item -&gt; !item.getDeadline().isAfter(now))</span>
+<span class="fc" id="L101">                .toList();</span>
+<span class="fc" id="L102">        Map&lt;Long, Instant&gt; submissions = submissionRepository</span>
+<span class="fc" id="L103">                .findByEnrollmentIdOrderByIdAsc(enrollmentId).stream()</span>
+<span class="fc" id="L104">                .collect(Collectors.toMap(s -&gt; s.getCoursework().getId(),</span>
+                        Submission::getSubmittedAt));
+<span class="fc" id="L106">        long onTime = elapsed.stream()</span>
+<span class="fc" id="L107">                .filter(item -&gt; wasOnTime(item, submissions))</span>
+<span class="fc" id="L108">                .count();</span>
+
+<span class="fc" id="L110">        GradeSummaryResponse grades = gradeSummaryService.summarizeEnrollment(</span>
+                enrollmentId, from, to);
+<span class="fc" id="L112">        WorkloadResponse workload = workloadService.analyze(enrollmentId,</span>
+                from, to);
+<span class="fc" id="L114">        List&lt;WeeklyWorkload&gt; weeks = workload.weeks().stream()</span>
+<span class="fc" id="L115">                .map(week -&gt; new WeeklyWorkload(week.weekStart(),</span>
+<span class="fc" id="L116">                        week.weekEnd(), week.score()))</span>
+<span class="fc" id="L117">                .toList();</span>
+<span class="fc" id="L118">        return new ProgressResponse(enrollmentId, from, to, due.size(),</span>
+<span class="fc" id="L119">                elapsed.size(), onTime, completionRate(onTime, elapsed.size()),</span>
+<span class="fc" id="L120">                grades.averageGradePercentage(), gradeChange(grades),</span>
+<span class="fc" id="L121">                weeks, workload.hardestWeek());</span>
+    }
+
+    private static boolean wasOnTime(final Coursework item,
+            final Map&lt;Long, Instant&gt; submissions) {
+<span class="fc" id="L126">        Instant submittedAt = submissions.get(item.getId());</span>
+<span class="fc bfc" id="L127" title="All 4 branches covered.">        return submittedAt != null &amp;&amp; !submittedAt.isAfter(item.getDeadline());</span>
+    }
+
+    private static BigDecimal completionRate(final long onTime,
+            final long elapsed) {
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        if (elapsed == 0) {</span>
+<span class="fc" id="L133">            return null;</span>
+        }
+<span class="fc" id="L135">        return BigDecimal.valueOf(onTime).divide(BigDecimal.valueOf(elapsed),</span>
+                RATE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal gradeChange(final GradeSummaryResponse grades) {
+<span class="fc" id="L140">        long daysBetween = ChronoUnit.DAYS.between(grades.from(), grades.to());</span>
+<span class="fc" id="L141">        Instant midpoint = grades.from().plusDays(daysBetween / 2 + 1)</span>
+<span class="fc" id="L142">                .atStartOfDay().toInstant(ZoneOffset.UTC);</span>
+<span class="fc" id="L143">        Map&lt;Boolean, List&lt;GradeHistoryEntry&gt;&gt; halves = grades.gradeHistory()</span>
+<span class="fc" id="L144">                .stream()</span>
+<span class="fc" id="L145">                .collect(Collectors.partitioningBy(</span>
+<span class="fc" id="L146">                        entry -&gt; entry.dueDate().isBefore(midpoint)));</span>
+<span class="fc" id="L147">        return GradeSummaryService.changeInAverage(halves.get(true),</span>
+<span class="fc" id="L148">                halves.get(false));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

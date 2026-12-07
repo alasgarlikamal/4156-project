@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorkPlanService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.workplan</a> &gt; <span class="el_source">WorkPlanService.java</span></div><h1>WorkPlanService.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Work plan CRUD: Grok 4.7, ~238K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
+ */
+package com.perihelionApi.workplan;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.perihelionApi.common.ConflictException;
+import com.perihelionApi.common.NotFoundException;
+import com.perihelionApi.enrollment.Enrollment;
+import com.perihelionApi.enrollment.EnrollmentRepository;
+import com.perihelionApi.task.TaskRepository;
+
+/**
+ * Business logic for work plans.
+ */
+@Service
+@Transactional
+public class WorkPlanService {
+
+    /** Persistence for work plans. */
+    private final WorkPlanRepository workPlanRepository;
+
+    /** Persistence for enrollments, used to resolve the owner. */
+    private final EnrollmentRepository enrollmentRepository;
+
+    /** Persistence for tasks, used to guard deletes and updates. */
+    private final TaskRepository taskRepository;
+
+    /**
+     * Creates the service.
+     *
+     * @param workPlanRepository   the work plan repository
+     * @param enrollmentRepository the enrollment repository
+     * @param taskRepository       the task repository
+     */
+    public WorkPlanService(final WorkPlanRepository workPlanRepository,
+            final EnrollmentRepository enrollmentRepository,
+<span class="fc" id="L45">            final TaskRepository taskRepository) {</span>
+<span class="fc" id="L46">        this.workPlanRepository = workPlanRepository;</span>
+<span class="fc" id="L47">        this.enrollmentRepository = enrollmentRepository;</span>
+<span class="fc" id="L48">        this.taskRepository = taskRepository;</span>
+<span class="fc" id="L49">    }</span>
+
+    /**
+     * Creates and persists a work plan.
+     *
+     * @param request the work plan values
+     * @return the created work plan
+     * @throws NotFoundException if the enrollment does not exist
+     */
+    public WorkPlanResponse create(final WorkPlanRequest request) {
+<span class="fc" id="L59">        WorkPlan workPlan = new WorkPlan();</span>
+<span class="fc" id="L60">        apply(workPlan, findEnrollment(request.enrollmentId()), request);</span>
+<span class="fc" id="L61">        workPlan.setCreatedAt(Instant.now());</span>
+<span class="fc" id="L62">        return WorkPlanResponse.from(workPlanRepository.save(workPlan));</span>
+    }
+
+    /**
+     * Returns a single work plan.
+     *
+     * @param id the work plan id
+     * @return the work plan
+     * @throws NotFoundException if no work plan has the given id
+     */
+    @Transactional(readOnly = true)
+    public WorkPlanResponse get(final Long id) {
+<span class="fc" id="L74">        return WorkPlanResponse.from(findWorkPlan(id));</span>
+    }
+
+    /**
+     * Lists work plans, optionally filtered by enrollment.
+     *
+     * @param enrollmentId an enrollment id, or null
+     * @return the matching work plans ordered by range start and id
+     */
+    @Transactional(readOnly = true)
+    public List&lt;WorkPlanResponse&gt; list(final Long enrollmentId) {
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        List&lt;WorkPlan&gt; workPlans = enrollmentId == null</span>
+<span class="fc" id="L86">                ? workPlanRepository.findAllByOrderByRangeStartAscIdAsc()</span>
+                : workPlanRepository
+<span class="fc" id="L88">                        .findByEnrollmentIdOrderByRangeStartAscIdAsc(</span>
+                                enrollmentId);
+<span class="fc" id="L90">        return workPlans.stream().map(WorkPlanResponse::from).toList();</span>
+    }
+
+    /**
+     * Replaces a work plan. The creation time is preserved.
+     *
+     * @param id      the work plan id
+     * @param request the new work plan values
+     * @return the updated work plan
+     * @throws NotFoundException if the work plan or enrollment does not
+     *                           exist
+     * @throws ConflictException if the plan has tasks and the enrollment
+     *                           changes, or the new range leaves a task
+     *                           outside it
+     */
+    public WorkPlanResponse update(final Long id,
+            final WorkPlanRequest request) {
+<span class="fc" id="L107">        WorkPlan workPlan = findWorkPlan(id);</span>
+<span class="fc" id="L108">        Enrollment enrollment = findEnrollment(request.enrollmentId());</span>
+        // A task's enrollment must own its plan and its target date must
+        // fall inside the plan, so the plan cannot move away from its tasks.
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        boolean enrollmentChanges = !Objects.equals(enrollment.getId(),</span>
+<span class="fc" id="L112">                workPlan.getEnrollment().getId());</span>
+<span class="fc bfc" id="L113" title="All 4 branches covered.">        if (enrollmentChanges &amp;&amp; taskRepository.existsByWorkPlanId(id)) {</span>
+<span class="fc" id="L114">            throw new ConflictException(</span>
+                    &quot;Work plan enrollment cannot change while tasks exist&quot;);
+        }
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (taskRepository.existsByWorkPlanIdAndTargetDateBefore(id,</span>
+<span class="fc" id="L118">                request.rangeStart())</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">                || taskRepository.existsByWorkPlanIdAndTargetDateAfter(id,</span>
+<span class="fc" id="L120">                        request.rangeEnd())) {</span>
+<span class="fc" id="L121">            throw new ConflictException(</span>
+                    &quot;Work plan range must include its tasks' target dates&quot;);
+        }
+<span class="fc" id="L124">        apply(workPlan, enrollment, request);</span>
+<span class="fc" id="L125">        return WorkPlanResponse.from(workPlanRepository.save(workPlan));</span>
+    }
+
+    /**
+     * Deletes a work plan.
+     *
+     * @param id the work plan id
+     * @throws NotFoundException if no work plan has the given id
+     * @throws ConflictException if the work plan still has tasks
+     */
+    public void delete(final Long id) {
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        if (!workPlanRepository.existsById(id)) {</span>
+<span class="fc" id="L137">            throw new NotFoundException(&quot;Work plan not found&quot;);</span>
+        }
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        if (taskRepository.existsByWorkPlanId(id)) {</span>
+<span class="fc" id="L140">            throw new ConflictException(</span>
+                    &quot;Work plan cannot be deleted while tasks exist&quot;);
+        }
+<span class="fc" id="L143">        workPlanRepository.deleteById(id);</span>
+<span class="fc" id="L144">    }</span>
+
+    private WorkPlan findWorkPlan(final Long id) {
+<span class="fc" id="L147">        return workPlanRepository.findById(id).orElseThrow(</span>
+<span class="fc" id="L148">                () -&gt; new NotFoundException(&quot;Work plan not found&quot;));</span>
+    }
+
+    private Enrollment findEnrollment(final Long enrollmentId) {
+<span class="fc" id="L152">        return enrollmentRepository.findById(enrollmentId).orElseThrow(</span>
+<span class="fc" id="L153">                () -&gt; new NotFoundException(&quot;Enrollment not found&quot;));</span>
+    }
+
+    private static void apply(final WorkPlan workPlan,
+            final Enrollment enrollment, final WorkPlanRequest request) {
+<span class="fc" id="L158">        workPlan.setEnrollment(enrollment);</span>
+<span class="fc" id="L159">        workPlan.setRangeStart(request.rangeStart());</span>
+<span class="fc" id="L160">        workPlan.setRangeEnd(request.rangeEnd());</span>
+<span class="fc" id="L161">        workPlan.setAvailableHoursPerDay(request.availableHoursPerDay());</span>
+<span class="fc" id="L162">    }</span>
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

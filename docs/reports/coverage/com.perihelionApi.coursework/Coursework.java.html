@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Coursework.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.coursework</a> &gt; <span class="el_source">Coursework.java</span></div><h1>Coursework.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Coursework CRUD: Grok 4.7, ~238K tokens
+ */
+package com.perihelionApi.coursework;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+import com.perihelionApi.course.Course;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+/**
+ * A graded piece of work belonging to a course, such as an exam or an
+ * assignment.
+ */
+@Entity
+@Table(name = &quot;coursework&quot;,
+        indexes = @Index(name = &quot;coursework_course_deadline_idx&quot;,
+                columnList = &quot;course_id, deadline&quot;))
+<span class="fc" id="L32">public class Coursework {</span>
+
+    /** Surrogate primary key. */
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** The course that owns the coursework. */
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;course_id&quot;, nullable = false)
+    private Course course;
+
+    /** Whether this is an exam or an assignment. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = &quot;kind&quot;, nullable = false, length = 32)
+    private CourseworkKind kind;
+
+    /** Human-readable title. */
+    @Column(name = &quot;title&quot;, nullable = false, length = 255)
+    private String title;
+
+    /** When the work is due or the exam takes place. */
+    @Column(name = &quot;deadline&quot;, nullable = false)
+    private Instant deadline;
+
+    /** Estimated effort in hours. */
+    @Column(name = &quot;estimated_effort_hours&quot;, nullable = false)
+    private BigDecimal estimatedEffortHours;
+
+    /**
+     * Returns the primary key.
+     *
+     * @return the id, or null if not yet persisted
+     */
+    public Long getId() {
+<span class="fc" id="L67">        return id;</span>
+    }
+
+    /**
+     * Sets the primary key.
+     *
+     * @param id the id
+     */
+    public void setId(final Long id) {
+<span class="fc" id="L76">        this.id = id;</span>
+<span class="fc" id="L77">    }</span>
+
+    /**
+     * Returns the owning course.
+     *
+     * @return the course
+     */
+    public Course getCourse() {
+<span class="fc" id="L85">        return course;</span>
+    }
+
+    /**
+     * Sets the owning course.
+     *
+     * @param course the course
+     */
+    public void setCourse(final Course course) {
+<span class="fc" id="L94">        this.course = course;</span>
+<span class="fc" id="L95">    }</span>
+
+    /**
+     * Returns the kind.
+     *
+     * @return the kind
+     */
+    public CourseworkKind getKind() {
+<span class="fc" id="L103">        return kind;</span>
+    }
+
+    /**
+     * Sets the kind.
+     *
+     * @param kind the kind
+     */
+    public void setKind(final CourseworkKind kind) {
+<span class="fc" id="L112">        this.kind = kind;</span>
+<span class="fc" id="L113">    }</span>
+
+    /**
+     * Returns the title.
+     *
+     * @return the title
+     */
+    public String getTitle() {
+<span class="fc" id="L121">        return title;</span>
+    }
+
+    /**
+     * Sets the title.
+     *
+     * @param title the title
+     */
+    public void setTitle(final String title) {
+<span class="fc" id="L130">        this.title = title;</span>
+<span class="fc" id="L131">    }</span>
+
+    /**
+     * Returns the deadline.
+     *
+     * @return the deadline
+     */
+    public Instant getDeadline() {
+<span class="fc" id="L139">        return deadline;</span>
+    }
+
+    /**
+     * Sets the deadline.
+     *
+     * @param deadline the deadline
+     */
+    public void setDeadline(final Instant deadline) {
+<span class="fc" id="L148">        this.deadline = deadline;</span>
+<span class="fc" id="L149">    }</span>
+
+    /**
+     * Returns the estimated effort in hours.
+     *
+     * @return the estimated effort hours
+     */
+    public BigDecimal getEstimatedEffortHours() {
+<span class="fc" id="L157">        return estimatedEffortHours;</span>
+    }
+
+    /**
+     * Sets the estimated effort in hours.
+     *
+     * @param estimatedEffortHours the estimated effort hours
+     */
+    public void setEstimatedEffortHours(
+            final BigDecimal estimatedEffortHours) {
+<span class="fc" id="L167">        this.estimatedEffortHours = estimatedEffortHours;</span>
+<span class="fc" id="L168">    }</span>
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Course.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.course</a> &gt; <span class="el_source">Course.java</span></div><h1>Course.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Course and Enrollment CRUD: Grok 4.7, ~111K tokens
+ */
+package com.perihelionApi.course;
+
+import java.time.LocalDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+/**
+ * A course offered during a term.
+ */
+@Entity
+@Table(name = &quot;course&quot;)
+<span class="fc" id="L20">public class Course {</span>
+
+    /** Surrogate primary key. */
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** Optional course code such as &quot;COMS W4156&quot;. */
+    @Column(name = &quot;code&quot;, length = 32)
+    private String code;
+
+    /** Human-readable course title. */
+    @Column(name = &quot;title&quot;, nullable = false, length = 255)
+    private String title;
+
+    /** First day of the term. */
+    @Column(name = &quot;term_start&quot;, nullable = false)
+    private LocalDate termStart;
+
+    /** Last day of the term. */
+    @Column(name = &quot;term_end&quot;, nullable = false)
+    private LocalDate termEnd;
+
+    /**
+     * Returns the primary key.
+     *
+     * @return the id, or null if not yet persisted
+     */
+    public Long getId() {
+<span class="fc" id="L49">        return id;</span>
+    }
+
+    /**
+     * Sets the primary key.
+     *
+     * @param id the id
+     */
+    public void setId(final Long id) {
+<span class="fc" id="L58">        this.id = id;</span>
+<span class="fc" id="L59">    }</span>
+
+    /**
+     * Returns the course code.
+     *
+     * @return the code, or null if none was given
+     */
+    public String getCode() {
+<span class="fc" id="L67">        return code;</span>
+    }
+
+    /**
+     * Sets the course code.
+     *
+     * @param code the code, or null to clear it
+     */
+    public void setCode(final String code) {
+<span class="fc" id="L76">        this.code = code;</span>
+<span class="fc" id="L77">    }</span>
+
+    /**
+     * Returns the course title.
+     *
+     * @return the title
+     */
+    public String getTitle() {
+<span class="fc" id="L85">        return title;</span>
+    }
+
+    /**
+     * Sets the course title.
+     *
+     * @param title the title
+     */
+    public void setTitle(final String title) {
+<span class="fc" id="L94">        this.title = title;</span>
+<span class="fc" id="L95">    }</span>
+
+    /**
+     * Returns the first day of the term.
+     *
+     * @return the term start date
+     */
+    public LocalDate getTermStart() {
+<span class="fc" id="L103">        return termStart;</span>
+    }
+
+    /**
+     * Sets the first day of the term.
+     *
+     * @param termStart the term start date
+     */
+    public void setTermStart(final LocalDate termStart) {
+<span class="fc" id="L112">        this.termStart = termStart;</span>
+<span class="fc" id="L113">    }</span>
+
+    /**
+     * Returns the last day of the term.
+     *
+     * @return the term end date
+     */
+    public LocalDate getTermEnd() {
+<span class="fc" id="L121">        return termEnd;</span>
+    }
+
+    /**
+     * Sets the last day of the term.
+     *
+     * @param termEnd the term end date
+     */
+    public void setTermEnd(final LocalDate termEnd) {
+<span class="fc" id="L130">        this.termEnd = termEnd;</span>
+<span class="fc" id="L131">    }</span>
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

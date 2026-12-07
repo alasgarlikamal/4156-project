@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ClientRequestFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.client</a> &gt; <span class="el_source">ClientRequestFilter.java</span></div><h1>ClientRequestFilter.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Client request tracking: Opus 5.5, ~180K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
+ */
+package com.perihelionApi.client;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.RequestPath;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * Logs every API request against the client instance named in the
+ * X-Client-Id header. The header is optional, but must be a UUID if sent.
+ */
+public final class ClientRequestFilter extends OncePerRequestFilter {
+
+    /** Body returned when the header is not a UUID. */
+    private static final String INVALID_HEADER_BODY =
+            &quot;{\&quot;message\&quot;:\&quot;Invalid &quot; + ClientRequestService.CLIENT_ID_HEADER
+                    + &quot; header\&quot;,\&quot;fieldErrors\&quot;:{}}&quot;;
+
+    /** Records requests. */
+    private final ClientRequestService requestService;
+
+    /**
+     * Creates the filter.
+     *
+     * @param requestService the service that records requests
+     */
+<span class="fc" id="L42">    public ClientRequestFilter(final ClientRequestService requestService) {</span>
+<span class="fc" id="L43">        this.requestService = requestService;</span>
+<span class="fc" id="L44">    }</span>
+
+    @Override
+    protected boolean shouldNotFilter(final HttpServletRequest request) {
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        if (HttpMethod.OPTIONS.matches(request.getMethod())) {</span>
+<span class="fc" id="L49">            return true;</span>
+        }
+        try {
+<span class="fc bfc" id="L52" title="All 2 branches covered.">            return !matchedPath(request).startsWith(&quot;/api/&quot;);</span>
+<span class="fc" id="L53">        } catch (IllegalArgumentException exception) {</span>
+            // A path that cannot be decoded, such as /api/courses;x=%zz,
+            // cannot be shown to lie outside the API. It is checked and
+            // logged like any other API request.
+<span class="fc" id="L57">            return false;</span>
+        }
+    }
+
+    // The path as Spring MVC matches it: percent-decoded and without &quot;;&quot;
+    // path parameters. The raw URI of /api;x=1/courses or /%61pi/courses
+    // does not start with /api/, yet both reach the API.
+    private static String matchedPath(final HttpServletRequest request) {
+<span class="fc" id="L65">        StringBuilder path = new StringBuilder();</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (PathContainer.Element element : RequestPath</span>
+<span class="fc" id="L67">                .parse(request.getRequestURI(), request.getContextPath())</span>
+<span class="fc" id="L68">                .pathWithinApplication().elements()) {</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">            if (element instanceof PathContainer.PathSegment segment) {</span>
+<span class="fc" id="L70">                path.append(segment.valueToMatch());</span>
+            } else {
+<span class="fc" id="L72">                path.append(element.value());</span>
+            }
+<span class="fc" id="L74">        }</span>
+<span class="fc" id="L75">        return path.toString();</span>
+    }
+
+    @Override
+    protected void doFilterInternal(final HttpServletRequest request,
+            final HttpServletResponse response, final FilterChain chain)
+            throws ServletException, IOException {
+<span class="fc" id="L82">        String header =</span>
+<span class="fc" id="L83">                request.getHeader(ClientRequestService.CLIENT_ID_HEADER);</span>
+<span class="fc" id="L84">        String clientId = null;</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (header != null) {</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">            if (!ClientRequestService.isValidClientId(header)) {</span>
+<span class="fc" id="L87">                response.setStatus(HttpStatus.BAD_REQUEST.value());</span>
+<span class="fc" id="L88">                response.setContentType(MediaType.APPLICATION_JSON_VALUE);</span>
+<span class="fc" id="L89">                response.setCharacterEncoding(StandardCharsets.UTF_8.name());</span>
+<span class="fc" id="L90">                response.getWriter().write(INVALID_HEADER_BODY);</span>
+<span class="fc" id="L91">                return;</span>
+            }
+<span class="fc" id="L93">            clientId = UUID.fromString(header.trim()).toString();</span>
+        }
+        // An exception that leaves the chain is turned into a 500 only
+        // after this filter returns; until then the response still says 200.
+<span class="fc" id="L97">        int status = HttpStatus.INTERNAL_SERVER_ERROR.value();</span>
+        try {
+<span class="fc" id="L99">            chain.doFilter(request, response);</span>
+<span class="fc" id="L100">            status = response.getStatus();</span>
+        } finally {
+<span class="fc" id="L102">            record(clientId, request, status);</span>
+        }
+<span class="fc" id="L104">    }</span>
+
+    // The log must not change the outcome of the request it describes, so a
+    // failed write is reported and dropped.
+    private void record(final String clientId,
+            final HttpServletRequest request, final int status) {
+        try {
+<span class="fc" id="L111">            requestService.record(clientId, request.getMethod(),</span>
+<span class="fc" id="L112">                    request.getRequestURI(), status);</span>
+<span class="fc" id="L113">        } catch (RuntimeException exception) {</span>
+<span class="fc" id="L114">            logger.warn(&quot;Could not record the request in the client log&quot;,</span>
+                    exception);
+<span class="fc" id="L116">        }</span>
+<span class="fc" id="L117">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

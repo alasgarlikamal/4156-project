@@ -40,6 +40,16 @@
 </file>
 <file name="src/main/java/com/perihelionApi/course/package-info.java">
 </file>
+<file name="src/main/java/com/perihelionApi/progress/ProgressConfiguration.java">
+</file>
+<file name="src/main/java/com/perihelionApi/progress/ProgressController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/progress/ProgressService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/progress/ProgressResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/progress/package-info.java">
+</file>
 <file name="src/main/java/com/perihelionApi/coursesession/CourseSessionRequest.java">
 </file>
 <file name="src/main/java/com/perihelionApi/coursesession/CourseCalendarExporter.java">
@@ -92,6 +102,8 @@
 </file>
 <file name="src/main/java/com/perihelionApi/common/GlobalExceptionHandler.java">
 </file>
+<file name="src/main/java/com/perihelionApi/common/BadRequestException.java">
+</file>
 <file name="src/main/java/com/perihelionApi/common/ErrorResponse.java">
 </file>
 <file name="src/main/java/com/perihelionApi/common/NotFoundException.java">
@@ -123,6 +135,32 @@
 <file name="src/main/java/com/perihelionApi/gradesummary/GradeSummaryService.java">
 </file>
 <file name="src/main/java/com/perihelionApi/gradesummary/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workload/WorkloadService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workload/WorkloadResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/workload/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientController.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientRequestResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientRequestFilter.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientRequest.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientRequestService.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientSummaryResponse.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientTrackingConfig.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/ClientRequestRepository.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/package-info.java">
+</file>
+<file name="src/main/java/com/perihelionApi/client/CorsConfig.java">
 </file>
 <file name="src/main/java/com/perihelionApi/package-info.java">
 </file>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorkPlanGenerationRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.workplan</a> &gt; <span class="el_source">WorkPlanGenerationRequest.java</span></div><h1>WorkPlanGenerationRequest.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Work plan generation: Fable 5.2, token count unavailable
+ */
+package com.perihelionApi.workplan;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+
+/**
+ * Request body for generating a work plan for an enrollment.
+ *
+ * @param rangeStart           the first day work may be scheduled on
+ * @param rangeEnd             the last day covered by the plan
+ * @param availableHoursPerDay hours available each day, from 0 to 24,
+ *                             written with at most two decimal places
+ */
+<span class="fc" id="L24">public record WorkPlanGenerationRequest(</span>
+        @NotNull LocalDate rangeStart,
+        @NotNull LocalDate rangeEnd,
+        @NotNull @DecimalMin(&quot;0.0&quot;) @DecimalMax(&quot;24.0&quot;)
+        @Digits(integer = 2, fraction = 2, message = &quot;must have at most &quot;
+                + &quot;two digits before and two after the decimal point&quot;)
+        BigDecimal availableHoursPerDay) {
+
+    /** The most days a generated plan may cover, counting both ends. */
+    public static final int MAX_RANGE_DAYS = 366;
+
+    /**
+     * Checks that the range starts before it ends. Null dates are treated
+     * as valid here so that the not-null constraints report them instead.
+     *
+     * @return true if the range is valid or either date is null
+     */
+    @AssertTrue(message = &quot;rangeStart must be earlier than rangeEnd&quot;)
+    public boolean isRangeValid() {
+<span class="fc bfc" id="L43" title="All 4 branches covered.">        if (rangeStart == null || rangeEnd == null) {</span>
+<span class="fc" id="L44">            return true;</span>
+        }
+<span class="fc" id="L46">        return rangeStart.isBefore(rangeEnd);</span>
+    }
+
+    /**
+     * Checks that the range covers no more than {@link #MAX_RANGE_DAYS}
+     * days, which bounds the scheduling work. Null dates are treated as
+     * valid here so that the not-null constraints report them instead.
+     *
+     * @return true if the range is short enough or either date is null
+     */
+    @AssertTrue(message = &quot;range must not cover more than 366 days&quot;)
+    public boolean isRangeWithinLimit() {
+<span class="fc bfc" id="L58" title="All 4 branches covered.">        if (rangeStart == null || rangeEnd == null) {</span>
+<span class="fc" id="L59">            return true;</span>
+        }
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        return ChronoUnit.DAYS.between(rangeStart, rangeEnd) &lt; MAX_RANGE_DAYS;</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

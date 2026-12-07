@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorkPlanScheduler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">project</a> &gt; <a href="index.source.html" class="el_package">com.perihelionApi.workplan</a> &gt; <span class="el_source">WorkPlanScheduler.java</span></div><h1>WorkPlanScheduler.java</h1><pre class="source lang-java linenums">/*
+    AI usage: Work plan generation: Fable 5.2, token count unavailable
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
+ */
+package com.perihelionApi.workplan;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
+/**
+ * Spreads coursework effort over the days of a work plan.
+ *
+ * &lt;p&gt;Coursework is handled in deadline order. Its hours are placed in
+ * sessions of at most {@link #SESSION_HOURS}, each on the least-loaded day
+ * before the deadline that still has free hours. Hours that do not fit are
+ * reported.
+ */
+@Component
+<span class="fc" id="L28">public class WorkPlanScheduler {</span>
+
+    /** The longest block of work placed on a day in one step, in hours. */
+<span class="fc" id="L31">    static final BigDecimal SESSION_HOURS = BigDecimal.TWO;</span>
+
+    /**
+     * Effort to place for one coursework item.
+     *
+     * @param courseworkId the coursework id
+     * @param deadlineDate the day the coursework is due; work is placed
+     *                     only on earlier days
+     * @param hours        the hours still to be planned
+     */
+<span class="fc" id="L41">    public record WorkItem(Long courseworkId, LocalDate deadlineDate,</span>
+            BigDecimal hours) {
+    }
+
+    /**
+     * Hours of one coursework item planned on one day.
+     *
+     * @param courseworkId the coursework id
+     * @param date         the day the work is planned for
+     * @param hours        the planned hours, always positive
+     */
+<span class="fc" id="L52">    public record Allocation(Long courseworkId, LocalDate date,</span>
+            BigDecimal hours) {
+    }
+
+    /**
+     * Outcome of scheduling.
+     *
+     * @param allocations      the planned work, ordered by date and then by
+     *                         deadline order of the coursework
+     * @param unscheduledHours hours that did not fit, by coursework id, in
+     *                         deadline order; fully placed coursework is
+     *                         absent
+     */
+<span class="fc" id="L65">    public record Schedule(List&lt;Allocation&gt; allocations,</span>
+            Map&lt;Long, BigDecimal&gt; unscheduledHours) {
+    }
+
+    /**
+     * Schedules the given work between two days.
+     *
+     * @param rangeStart   the first day work may be placed on
+     * @param rangeEnd     the last day work may be placed on
+     * @param hoursPerDay  the most hours a day may hold, existing load
+     *                     included
+     * @param existingLoad hours already planned, by day; days outside the
+     *                     range are ignored
+     * @param items        the coursework effort to place
+     * @return the planned work and any hours that did not fit
+     * @throws IllegalArgumentException if the range ends before it starts
+     */
+    public Schedule schedule(final LocalDate rangeStart,
+            final LocalDate rangeEnd, final BigDecimal hoursPerDay,
+            final Map&lt;LocalDate, BigDecimal&gt; existingLoad,
+            final List&lt;WorkItem&gt; items) {
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (rangeEnd.isBefore(rangeStart)) {</span>
+<span class="fc" id="L87">            throw new IllegalArgumentException(</span>
+                    &quot;rangeEnd must not be before rangeStart&quot;);
+        }
+<span class="fc" id="L90">        int dayCount = Math.toIntExact(</span>
+<span class="fc" id="L91">                ChronoUnit.DAYS.between(rangeStart, rangeEnd)) + 1;</span>
+<span class="fc" id="L92">        BigDecimal[] load = new BigDecimal[dayCount];</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        for (int day = 0; day &lt; dayCount; day++) {</span>
+<span class="fc" id="L94">            load[day] = existingLoad.getOrDefault(rangeStart.plusDays(day),</span>
+                    BigDecimal.ZERO);
+        }
+<span class="fc" id="L97">        List&lt;WorkItem&gt; ordered = items.stream()</span>
+<span class="fc" id="L98">                .sorted(Comparator.comparing(WorkItem::deadlineDate)</span>
+<span class="fc" id="L99">                        .thenComparing(WorkItem::courseworkId))</span>
+<span class="fc" id="L100">                .toList();</span>
+
+<span class="fc" id="L102">        List&lt;Allocation&gt; allocations = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L103">        Map&lt;Long, BigDecimal&gt; unscheduled = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        for (WorkItem item : ordered) {</span>
+<span class="fc" id="L105">            BigDecimal[] planned = new BigDecimal[dayCount];</span>
+<span class="fc" id="L106">            BigDecimal left = place(item, lastWorkDay(item, rangeStart,</span>
+                    dayCount), load, planned, hoursPerDay);
+<span class="fc bfc" id="L108" title="All 2 branches covered.">            for (int day = 0; day &lt; dayCount; day++) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">                if (planned[day] != null) {</span>
+<span class="fc" id="L110">                    allocations.add(new Allocation(item.courseworkId(),</span>
+<span class="fc" id="L111">                            rangeStart.plusDays(day), planned[day]));</span>
+                }
+            }
+<span class="fc bfc" id="L114" title="All 2 branches covered.">            if (left.signum() &gt; 0) {</span>
+<span class="fc" id="L115">                unscheduled.put(item.courseworkId(), left);</span>
+            }
+<span class="fc" id="L117">        }</span>
+        // The sort is stable, so work on the same day keeps deadline order.
+<span class="fc" id="L119">        allocations.sort(Comparator.comparing(Allocation::date));</span>
+<span class="fc" id="L120">        return new Schedule(List.copyOf(allocations),</span>
+<span class="fc" id="L121">                Collections.unmodifiableMap(unscheduled));</span>
+    }
+
+    // Index of the last day the item may be worked on: the day before its
+    // deadline, capped at the end of the range, or -1 if there is none.
+    private static int lastWorkDay(final WorkItem item,
+            final LocalDate rangeStart, final int dayCount) {
+<span class="fc" id="L128">        long dayBeforeDeadline = ChronoUnit.DAYS.between(rangeStart,</span>
+<span class="fc" id="L129">                item.deadlineDate()) - 1;</span>
+<span class="fc" id="L130">        return (int) Math.max(-1L, Math.min(dayCount - 1L, dayBeforeDeadline));</span>
+    }
+
+    // Returns the hours that did not fit. Every step finishes the item,
+    // fills a day, or places a whole session, so the loop is bounded by
+    // the capacity of the range.
+    private static BigDecimal place(final WorkItem item, final int lastDay,
+            final BigDecimal[] load, final BigDecimal[] planned,
+            final BigDecimal hoursPerDay) {
+<span class="fc" id="L139">        BigDecimal remaining = item.hours();</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        while (remaining.signum() &gt; 0) {</span>
+<span class="fc" id="L141">            int day = leastLoadedDay(load, lastDay, hoursPerDay);</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">            if (day &lt; 0) {</span>
+<span class="fc" id="L143">                break;</span>
+            }
+<span class="fc" id="L145">            BigDecimal hours = remaining.min(SESSION_HOURS)</span>
+<span class="fc" id="L146">                    .min(hoursPerDay.subtract(load[day]));</span>
+<span class="fc" id="L147">            load[day] = load[day].add(hours);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">            planned[day] = planned[day] == null</span>
+<span class="fc" id="L149">                    ? hours : planned[day].add(hours);</span>
+<span class="fc" id="L150">            remaining = remaining.subtract(hours);</span>
+<span class="fc" id="L151">        }</span>
+<span class="fc" id="L152">        return remaining;</span>
+    }
+
+    // Index of the earliest day with the least load that still has free
+    // hours, or -1 if every usable day is full.
+    private static int leastLoadedDay(final BigDecimal[] load,
+            final int lastDay, final BigDecimal hoursPerDay) {
+<span class="fc" id="L159">        int best = -1;</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        for (int day = 0; day &lt;= lastDay; day++) {</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            boolean hasFreeHours = load[day].compareTo(hoursPerDay) &lt; 0;</span>
+<span class="fc bfc" id="L162" title="All 4 branches covered.">            if (hasFreeHours</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">                    &amp;&amp; (best &lt; 0 || load[day].compareTo(load[best]) &lt; 0)) {</span>
+<span class="fc" id="L164">                best = day;</span>
+            }
+        }
+<span class="fc" id="L167">        return best;</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>
