@@ -67,6 +67,10 @@ class CourseApiTest extends ApiTestSupport {
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
 
+    /** Field error for a term longer than 366 days. */
+    private static final String TERM_TOO_LONG =
+            "term must not cover more than 366 days";
+
     /** Error message for an id in the path that is not a number. */
     private static final String INVALID_ID = "Invalid value for id";
 
@@ -161,6 +165,60 @@ class CourseApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
                     .andExpect(jsonPath("$.fieldErrors.termRangeValid")
                             .value(BAD_TERM));
+        }
+    }
+
+    /**
+     * Tests for the term length limit, static analysis finding AI-6: a term
+     * of any length was accepted, and the calendar export writes one event
+     * per meeting day of the term. Partitions of the term length: 366 days,
+     * on the limit (valid); 367 days, just over it (invalid).
+     */
+    @Nested
+    @DisplayName("POST and PUT /api/courses term length")
+    class TermLength {
+
+        private static final LocalDate START = LocalDate.of(2026, 1, 1);
+
+        @Test
+        @DisplayName("a term of exactly 366 days is accepted")
+        void termOf366DaysIsAccepted() throws Exception {
+            String title = unique("Course");
+            LocalDate end = LocalDate.of(2027, 1, 1);
+
+            ResultActions result = postJson(PATH,
+                    courseJson(title, null, START, end));
+
+            result.andExpect(status().isCreated());
+            assertStored(idOf(result), title, null, START, end);
+        }
+
+        @Test
+        @DisplayName("a term of 367 days returns 400 naming termWithinLimit")
+        void termOf367DaysReturns400() throws Exception {
+            String body = courseJson(unique("Course"), null, START,
+                    LocalDate.of(2027, 1, 2));
+
+            postJson(PATH, body).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.fieldErrors.termWithinLimit")
+                            .value(TERM_TOO_LONG));
+        }
+
+        @Test
+        @DisplayName("PUT cannot stretch a term past the limit either")
+        void updateToLongerTermReturns400AndChangesNothing()
+                throws Exception {
+            String title = unique("Course");
+            long id = createCourse(title, null, TERM_START, TERM_END);
+
+            putJson(PATH + "/" + id, courseJson(title, null, TERM_START,
+                    LocalDate.of(9999, 12, 31)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.termWithinLimit")
+                            .value(TERM_TOO_LONG));
+
+            assertStored(id, title, null, TERM_START, TERM_END);
         }
     }
 

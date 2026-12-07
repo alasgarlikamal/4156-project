@@ -1,9 +1,11 @@
 /*
     AI usage: Course and Enrollment CRUD: Grok 4.7, ~111K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.course;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -31,6 +33,9 @@ public record CourseRequest(
 
         @NotNull LocalDate termEnd) {
 
+    /** The most days a term may cover, counting both ends. */
+    public static final int MAX_TERM_DAYS = 366;
+
     /**
      * Checks that the term starts before it ends. Null dates are treated as
      * valid here so that the not-null constraints report them instead.
@@ -43,6 +48,22 @@ public record CourseRequest(
             return true;
         }
         return termStart.isBefore(termEnd);
+    }
+
+    /**
+     * Checks that the term covers no more than {@link #MAX_TERM_DAYS} days.
+     * The calendar export writes one event per meeting day of the term, so
+     * the limit bounds its size. Null dates are treated as valid here so
+     * that the not-null constraints report them instead.
+     *
+     * @return true if the term is short enough or either date is null
+     */
+    @AssertTrue(message = "term must not cover more than 366 days")
+    public boolean isTermWithinLimit() {
+        if (termStart == null || termEnd == null) {
+            return true;
+        }
+        return ChronoUnit.DAYS.between(termStart, termEnd) < MAX_TERM_DAYS;
     }
 
 }

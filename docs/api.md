@@ -89,7 +89,8 @@ POST/PUT body:
 ```
 
 `title` is required, nonblank, and at most 255 characters. Both dates are required
-and `termStart` must be strictly earlier than `termEnd`. Optional `code` can be
+and `termStart` must be strictly earlier than `termEnd`. The term may cover at
+most 366 days, counting both dates. Optional `code` can be
 null or empty, or match four uppercase letters, a space, one uppercase letter,
 and four digits (for example `COMS W4156`); maximum length is 32. Empty codes are
 stored as null. Responses add `id` to these fields.
