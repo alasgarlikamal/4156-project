@@ -4,7 +4,8 @@ A Java/Spring Boot REST service backed by SQLite. The current MVP supports CRUD
 for courses, enrollments, coursework, submissions, work plans, tasks, and weekly
 course sessions, plus an iCalendar (`.ics`) export of a course's sessions,
 manual submission grade recording, grade summaries, automatic work-plan
-generation, workload analysis, and academic progress (41 operations). Google
+generation, workload analysis, academic progress, and per-client request
+tracking. A separate [academic planning client](#client) uses it. Google
 Calendar integration is planned. No authentication is configured.
 
 ## Team
@@ -52,16 +53,44 @@ fields, validation, status codes, call order, and valid/invalid usage scenarios.
 | Work plans | `/api/workplans` | `enrollmentId` |
 | Tasks | `/api/tasks` | `enrollmentId`, `workPlanId`, `courseworkId` |
 | Course sessions | `/api/courses/{courseId}/sessions` | — |
+| Client activity | `/api/clients/me/requests`, `/api/clients/me/summary` | `limit` |
 
 Each resource supports POST and GET on its base path, and GET, PUT, and DELETE
 on `/{id}`. Course sessions support PUT and DELETE on `/{sessionId}`, and
 `GET /api/courses/{courseId}/calendar.ics` exports them as calendar events.
 `POST /api/enrollments/{enrollmentId}/work-plan` generates a work plan by
 splitting the enrollment's coursework into tasks spread over the days before
-each deadline.
+each deadline. `GET /api/enrollments/{id}/workload` and
+`/progress` analyze an enrollment over a date range.
 Create a course before its coursework and enrollments, then a work
 plan before its tasks. Delete dependent records first; there are no cascading
 deletes. Field rules, ordering, and 409 cases are in the API reference.
+
+Clients may send `X-Client-Id: <uuid>`; every `/api/**` request is logged
+against it, and `/api/clients/me/*` returns only the caller's own activity.
+CORS is enabled on `/api/**` so browser clients on other origins can call it.
+
+## Client
+
+Clients live in [client/](client/), one subfolder each.
+[academic-planning-client](client/academic-planning-client/README.md) is a
+static web console (HTML, CSS, JavaScript; no build step) for a course
+coordinator. It manages courses, deadlines, and enrollments, shows a workload
+heatmap from the service's workload endpoint, generates preparation tasks into
+work plans, and offers reminders and `.ics` calendars. It talks to the service
+only over HTTP.
+
+```bash
+./mvnw spring-boot:run                                       # service on :8080
+python3 -m http.server 5173 -d client/academic-planning-client
+# open http://localhost:5173, or for the cloud service:
+# http://localhost:5173/?api=https://<cloud-service-url>
+```
+
+Each browser creates a UUID on first visit and sends it as `X-Client-Id`;
+the service logs every request against it, so simultaneous instances on
+different machines are told apart. See the
+[client README](client/academic-planning-client/README.md) for details.
 
 ## Tests and code quality
 
