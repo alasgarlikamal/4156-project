@@ -39,6 +39,7 @@ resource-specific errors follow the table.
 | GET | `/enrollments/{id}` | Enrollment ID | 200, enrollment object | 404 missing enrollment |
 | GET | `/enrollments/{id}/grade-summary` | Required `from`, `to` | 200, enrollment grade summary | 400 invalid dates; 404 missing enrollment |
 | GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 invalid or reversed dates; 404 missing enrollment |
+| GET | `/enrollments/{id}/progress?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, academic progress report | 400 missing, invalid, or reversed dates; 404 missing enrollment |
 | POST | `/enrollments/{id}/work-plan` | Work plan generation body | 201, generated work plan with its tasks | 400 invalid body; 404 missing enrollment |
 | PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair |
 | DELETE | `/enrollments/{id}` | Enrollment ID | 204, empty body | 404 missing enrollment; 409 dependent submissions or work plans |
@@ -155,6 +156,30 @@ coursework deadline in the same week adds 2 clustering points. The response
 includes item contributions, weighted effort, deadline count, clustering
 bonus, and the highest-scoring week; ties select the earliest week. The hardest
 week is null when all weekly scores are zero.
+
+### Academic progress
+
+`GET /api/enrollments/{id}/progress?from=2026-11-01&to=2026-11-30`
+returns a live report for one enrollment. Both dates are required in
+`YYYY-MM-DD` format, and the range includes both UTC calendar dates.
+
+- `enrollmentId`, `from`, and `to` identify the report.
+- `itemsDue` counts all coursework deadlines in the window.
+  `itemsWithElapsedDeadlines` counts the subset at or before the report time.
+  `onTimeSubmissionCount` counts elapsed items submitted at or before their
+  deadlines. `onTimeCompletionRate` divides that count by elapsed deadlines
+  and rounds the fraction to four decimal places, half up. The rate is null
+  when no deadlines have elapsed.
+- `averageGradePercentage` comes from the enrollment grade summary.
+  `gradeChangePercentagePoints` subtracts the first-half average from the
+  second-half average and rounds the difference to two decimal places,
+  half up. The halves use coursework deadline dates, with the extra day
+  assigned to the first half for odd-length windows. The change is null if
+  either half has no recorded grades.
+- `weeklyWorkload` contains `weekStart`, `weekEnd`, and `score` from the
+  workload analysis. `hardestWeek` contains the highest-scoring week or null
+  when every score is zero. These values describe remaining workload because
+  workload analysis excludes submitted coursework and its tasks.
 
 ### Coursework
 

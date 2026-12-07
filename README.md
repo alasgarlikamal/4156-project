@@ -3,10 +3,9 @@
 A Java/Spring Boot REST service backed by SQLite. The current MVP supports CRUD
 for courses, enrollments, coursework, submissions, work plans, tasks, and weekly
 course sessions, plus an iCalendar (`.ics`) export of a course's sessions,
-manual submission grade recording, grade summaries, and automatic work-plan
-generation (39 operations). Workload analysis, progress analysis, and Google
-Calendar integration are planned features. No
-authentication is configured.
+manual submission grade recording, grade summaries, automatic work-plan
+generation, workload analysis, and academic progress (41 operations). Google
+Calendar integration is planned. No authentication is configured.
 
 ## Team
 
@@ -157,3 +156,21 @@ below are reconstructed from memory, not copied verbatim.
 | Work plan generation + tests | Fable 5.2 | "Given an enrollment, a date range and available hours per day, split each coursework's remaining (not yet planned) effort into tasks on the days before its deadline, at most 2 hours per session. Never exceed the daily hours, and store the plan and its tasks together." |
 | API tests (`*ApiTest`) | Claude Opus 5.5 | "Write end-to-end API tests for each resource from our `docs/api.md`, using `@SpringBootTest` + MockMvc with an in-memory database and nothing mocked. Cover the success case, every 400/404/409 case in the docs, and check that a failed request changes nothing." |
 | Bug fixes, `CourseSessionServiceTest` | Claude Code (Opus 5.5) | "Our 4 disabled API tests return 500 instead of 409 (deleting a course with coursework/sessions, duplicate session slot). Check for these cases in the service and throw `ConflictException`, re-enable the tests, and add unit tests for `CourseSessionService`." |
+
+### Academic progress
+
+OpenAI Codex (GPT-6) generated the progress endpoint, response records,
+completion and trend calculations, integration tests, and API documentation.
+Token count was unavailable.
+
+Design prompt
+
+> based on the updates made to this repo as well as guidelines established earlier in this conversation, can you outline how you would implement the academic analysis functionality
+
+Implementation prompt
+
+> implement
+
+The implementation follows the resulting outline and the follow-up confirming
+that the existing workload service was available on the academic analysis
+branch. Progress reuses the grade-summary and workload services.
