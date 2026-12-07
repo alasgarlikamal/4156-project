@@ -149,7 +149,36 @@ class GradeSummaryApiTest extends ApiTestSupport {
         }
     }
 
+    // Static analysis finding AI-5: the student averages 80.00533...,
+    // 80.00533... and 80.00433... have the exact mean 80.005, which rounds
+    // half up to 80.01. Rounding each average first gave 80.00.
+    @Test
+    void courseAverageIsRoundedOnlyOnce() throws Exception {
+        long course = createCourse();
+        long[] coursework = {createCoursework(course),
+                createCoursework(course), createCoursework(course)};
+        for (String last : new String[] {"80.016", "80.016", "80.013"}) {
+            long enrollment = createEnrollment(course);
+            String[] grades = {"80", "80", last};
+            for (int item = 0; item < coursework.length; item++) {
+                recordGrade(createSubmission(enrollment, coursework[item]),
+                        grades[item]);
+            }
+        }
+
+        mvc().perform(get("/api/courses/" + course + RANGE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.classAverageGradePercentage")
+                        .value(80.01))
+                .andExpect(jsonPath("$.contributingStudentCount").value(3));
+    }
+
     private void recordGrade(final long submission, final int grade)
+            throws Exception {
+        recordGrade(submission, Integer.toString(grade));
+    }
+
+    private void recordGrade(final long submission, final String grade)
             throws Exception {
         putJson("/api/submissions/" + submission + "/grade",
                 "{\"grade\":" + grade + "}").andExpect(status().isOk());

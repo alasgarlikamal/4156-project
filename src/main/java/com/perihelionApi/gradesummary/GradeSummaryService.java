@@ -3,10 +3,11 @@
 package com.perihelionApi.gradesummary;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -124,13 +125,36 @@ public class GradeSummaryService {
                         Collectors.mapping(
                                 s -> BigDecimal.valueOf(s.getGrade()),
                                 Collectors.toList())));
-        List<BigDecimal> studentAverages = gradesByEnrollment.values().stream()
-                .map(grades -> sum(grades).divide(
-                        BigDecimal.valueOf(grades.size()),
-                        MathContext.DECIMAL128))
-                .toList();
         return new CourseGradeSummaryResponse(courseId, from, to,
-                responseAverage(studentAverages), studentAverages.size());
+                averageOfAverages(gradesByEnrollment.values()),
+                gradesByEnrollment.size());
+    }
+
+    // Each student's average is sum/count. The sums are rewritten over the
+    // least common multiple of the counts and added exactly, so the only
+    // rounding is the final division.
+    private static BigDecimal averageOfAverages(
+            final Collection<List<BigDecimal>> gradesByStudent) {
+        if (gradesByStudent.isEmpty()) {
+            return null;
+        }
+        BigInteger commonCount = BigInteger.ONE;
+        for (List<BigDecimal> grades : gradesByStudent) {
+            BigInteger count = BigInteger.valueOf(grades.size());
+            commonCount = commonCount.multiply(count)
+                    .divide(commonCount.gcd(count));
+        }
+        BigDecimal scaledTotal = BigDecimal.ZERO;
+        for (List<BigDecimal> grades : gradesByStudent) {
+            BigInteger share = commonCount
+                    .divide(BigInteger.valueOf(grades.size()));
+            scaledTotal = scaledTotal.add(
+                    sum(grades).multiply(new BigDecimal(share)));
+        }
+        BigDecimal divisor = new BigDecimal(commonCount
+                .multiply(BigInteger.valueOf(gradesByStudent.size())));
+        return scaledTotal.divide(divisor, AVERAGE_SCALE,
+                RoundingMode.HALF_UP);
     }
 
     private static void validateRange(final LocalDate from,
