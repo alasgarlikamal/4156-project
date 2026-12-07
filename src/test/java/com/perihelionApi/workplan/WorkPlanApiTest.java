@@ -1,5 +1,7 @@
 /*
     AI usage: Work Plan API Tests: Opus 5.5, ~114K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.workplan;
 
@@ -52,6 +54,14 @@ class WorkPlanApiTest extends ApiTestSupport {
 
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
+
+    /** Message when tasks hold a work plan in its enrollment. */
+    private static final String ENROLLMENT_LOCKED =
+            "Work plan enrollment cannot change while tasks exist";
+
+    /** Message when a new range would leave a task outside the plan. */
+    private static final String RANGE_EXCLUDES_TASK =
+            "Work plan range must include its tasks' target dates";
 
     /** Error message for an id path value that is not a number. */
     private static final String INVALID_ID = "Invalid value for id";
@@ -372,6 +382,100 @@ class WorkPlanApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message")
                             .value(ENROLLMENT_NOT_FOUND));
             assertStored(id, enrollmentId, START, END, DEFAULT_HOURS);
+        }
+    }
+
+    /**
+     * Tests for PUT on a work plan that has a task, static analysis finding
+     * AI-1: the plan could move to another enrollment, or to a range that
+     * no longer held the task's target date. The task is on TASK_DAY.
+     * Partitions of the new range: starts the day after the task (invalid),
+     * ends the day before it (invalid), starts on it (valid boundary), ends
+     * on it (valid boundary). Partitions of the enrollment: changed
+     * (invalid), kept (valid, the range tests).
+     */
+    @Nested
+    @DisplayName("PUT /api/workplans/{id} with a task")
+    class UpdateWithTask {
+
+        private static final LocalDate TASK_DAY = START.plusDays(2);
+
+        private long enrollmentId;
+
+        private long planWithTask() throws Exception {
+            long courseId = createCourse();
+            enrollmentId = createEnrollment(courseId);
+            long id = createWorkPlan(enrollmentId, START, END);
+            createTask(id, createCoursework(courseId), enrollmentId,
+                    TASK_DAY);
+            return id;
+        }
+
+        @Test
+        @DisplayName("enrollment change returns 409 and changes nothing")
+        void enrollmentChangeReturns409() throws Exception {
+            long id = planWithTask();
+            long other = createEnrollment(createCourse());
+
+            ResultActions result =
+                    putJson(pathOf(id), workPlanJson(other, START, END, "4"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message")
+                            .value(ENROLLMENT_LOCKED));
+            assertStored(id, enrollmentId, START, END, DEFAULT_HOURS);
+        }
+
+        @Test
+        @DisplayName("range starting the day after the task returns 409")
+        void rangeStartingAfterTheTaskReturns409() throws Exception {
+            long id = planWithTask();
+
+            ResultActions result = putJson(pathOf(id), workPlanJson(
+                    enrollmentId, TASK_DAY.plusDays(1), END, "4"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message")
+                            .value(RANGE_EXCLUDES_TASK));
+            assertStored(id, enrollmentId, START, END, DEFAULT_HOURS);
+        }
+
+        @Test
+        @DisplayName("range ending the day before the task returns 409")
+        void rangeEndingBeforeTheTaskReturns409() throws Exception {
+            long id = planWithTask();
+
+            ResultActions result = putJson(pathOf(id), workPlanJson(
+                    enrollmentId, START, TASK_DAY.minusDays(1), "4"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message")
+                            .value(RANGE_EXCLUDES_TASK));
+            assertStored(id, enrollmentId, START, END, DEFAULT_HOURS);
+        }
+
+        @Test
+        @DisplayName("range starting on the task's day returns 200")
+        void rangeStartingOnTheTaskDayReturns200() throws Exception {
+            long id = planWithTask();
+
+            ResultActions result = putJson(pathOf(id),
+                    workPlanJson(enrollmentId, TASK_DAY, END, "6"));
+
+            result.andExpect(status().isOk());
+            assertStored(id, enrollmentId, TASK_DAY, END, 6.0);
+        }
+
+        @Test
+        @DisplayName("range ending on the task's day returns 200")
+        void rangeEndingOnTheTaskDayReturns200() throws Exception {
+            long id = planWithTask();
+
+            ResultActions result = putJson(pathOf(id),
+                    workPlanJson(enrollmentId, START, TASK_DAY, "6"));
+
+            result.andExpect(status().isOk());
+            assertStored(id, enrollmentId, START, TASK_DAY, 6.0);
         }
     }
 

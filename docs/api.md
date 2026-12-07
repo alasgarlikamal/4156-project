@@ -156,7 +156,10 @@ Both fields are required. `courseId` must identify an existing course and
 `learnerRef` must parse as a UUID. A course/learner pair must be unique. Responses
 contain `id`, `courseId`, and `learnerRef`. Optional list filters are combined
 with AND; results are ordered by ID. Submissions and work plans must be removed
-before deleting an enrollment.
+before deleting an enrollment. PUT cannot move an enrollment to another course
+while it has submissions or tasks; that returns 409 `Enrollment course cannot
+change while submissions or tasks exist`. Changing only `learnerRef` is
+allowed.
 
 `GET /enrollments/{id}/workload` requires inclusive `from` and `to` dates in
 `YYYY-MM-DD` format, with `from` on or before `to`. The range may cover at
@@ -215,8 +218,11 @@ for historical data. Estimated effort must be nonnegative; zero is allowed.
 Responses add `id`. List filters `courseId` and `kind` are optional and combine
 with AND. Results are ordered by deadline, then ID. An unknown `kind` in a body
 is a malformed body; an unknown `kind` query value is an invalid parameter.
-Submissions and tasks must be removed before deleting coursework. Creating
-coursework does not create submissions or tasks.
+Submissions and tasks must be removed before deleting coursework. PUT cannot
+move coursework to another course while it has submissions or tasks; that
+returns 409 `Coursework course cannot change while submissions or tasks
+exist`. The other fields can still be changed. Creating coursework does not
+create submissions or tasks.
 
 ### Submissions
 
@@ -308,6 +314,11 @@ existing enrollment. `rangeStart` must be strictly earlier than `rangeEnd`.
 `id` and `createdAt`, which the server sets on create and leaves unchanged on
 replace. An optional `enrollmentId` filter limits the list. Results are ordered
 by range start, then ID. Tasks must be removed before deleting a work plan.
+
+A work plan that has tasks keeps the task rules true when it is replaced. PUT
+returns 409 `Work plan enrollment cannot change while tasks exist` if
+`enrollmentId` changes, and 409 `Work plan range must include its tasks'
+target dates` if the new range would leave a task's `targetDate` outside it.
 
 ### Tasks
 
@@ -430,7 +441,7 @@ A request is logged after it finishes, so a summary does not count itself.
 | 404 | Requested resource or validated parent record does not exist; unknown routes also return 404 |
 | 405 | HTTP method is unsupported for the route |
 | 406 | Requested response media type cannot be produced |
-| 409 | Duplicate pair, broken consistency rule, delete blocked by dependents, or other database integrity violation |
+| 409 | Duplicate pair, broken consistency rule, delete or update blocked by dependents, or other database integrity violation |
 | 415 | Request body media type is unsupported |
 | 500 | Unexpected server/database failure; not an expected validation outcome |
 

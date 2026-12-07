@@ -1,5 +1,7 @@
 /*
     AI usage: Enrollment API Tests: Opus 5.5, ~117K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.enrollment;
 
@@ -56,6 +58,10 @@ class EnrollmentApiTest extends ApiTestSupport {
 
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
+
+    /** Message when dependents hold an enrollment in its course. */
+    private static final String COURSE_LOCKED = "Enrollment course cannot "
+            + "change while submissions or tasks exist";
 
     /** The only message a {@code @NotNull} field can give. */
     private static final String MUST_NOT_BE_NULL = "must not be null";
@@ -328,6 +334,71 @@ class EnrollmentApiTest extends ApiTestSupport {
             result.andExpect(status().isConflict())
                     .andExpect(jsonPath("$.message").value(DUPLICATE));
             assertStored(id, courseId, learner);
+        }
+    }
+
+    /**
+     * Tests for PUT on an enrollment that other records depend on, static
+     * analysis finding AI-1: the enrollment could move to another course
+     * while its submissions and tasks still pointed at coursework of the old
+     * one. Partitions: course changed with a submission (invalid), with a
+     * task (invalid); course kept with a submission (valid). A course change
+     * with no dependents is covered by the PUT tests above.
+     */
+    @Nested
+    @DisplayName("PUT /api/enrollments/{id} with dependents")
+    class UpdateWithDependents {
+
+        @Test
+        @DisplayName("course change with a submission returns 409 and "
+                + "changes nothing")
+        void courseChangeWithSubmissionReturns409() throws Exception {
+            UUID learner = UUID.randomUUID();
+            long courseId = createCourse();
+            long id = createEnrollment(courseId, learner);
+            createSubmission(id, createCoursework(courseId));
+
+            ResultActions result = putJson(pathOf(id),
+                    enrollmentJson(createCourse(), learner));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, learner);
+        }
+
+        @Test
+        @DisplayName("course change with a task returns 409 and changes "
+                + "nothing")
+        void courseChangeWithTaskReturns409() throws Exception {
+            UUID learner = UUID.randomUUID();
+            long courseId = createCourse();
+            long id = createEnrollment(courseId, learner);
+            LocalDate day = LocalDate.of(2026, 11, 2);
+            long planId = createWorkPlan(id, day, day.plusDays(6));
+            createTask(planId, createCoursework(courseId), id, day);
+
+            ResultActions result = putJson(pathOf(id),
+                    enrollmentJson(createCourse(), learner));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, learner);
+        }
+
+        @Test
+        @DisplayName("learner change in the same course returns 200 even "
+                + "with a submission")
+        void learnerChangeWithSubmissionReturns200() throws Exception {
+            long courseId = createCourse();
+            long id = createEnrollment(courseId);
+            createSubmission(id, createCoursework(courseId));
+            UUID newLearner = UUID.randomUUID();
+
+            ResultActions result =
+                    putJson(pathOf(id), enrollmentJson(courseId, newLearner));
+
+            result.andExpect(status().isOk());
+            assertStored(id, courseId, newLearner);
         }
     }
 

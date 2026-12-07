@@ -1,5 +1,7 @@
 /*
     AI usage: Work plan tests: Grok 4.7, ~238K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.workplan;
 
@@ -34,6 +36,9 @@ import com.perihelionApi.task.TaskRepository;
 class WorkPlanServiceTest {
 
     private static final Instant CREATED = Instant.parse("2026-09-01T12:00:00Z");
+
+    private static final String RANGE_EXCLUDES_TASK =
+            "Work plan range must include its tasks' target dates";
 
     @Mock
     private WorkPlanRepository workPlanRepository;
@@ -140,6 +145,80 @@ class WorkPlanServiceTest {
 
         assertEquals(new WorkPlanResponse(1L, 5L, replacement.rangeStart(),
                 replacement.rangeEnd(), BigDecimal.ONE, CREATED), response);
+    }
+
+    // Static analysis finding AI-1: update moved a plan to another
+    // enrollment, or shrank its range, even when that left its tasks
+    // breaking the task rules. Partitions of update: enrollment changed
+    // with tasks (invalid), without tasks (valid, the test above); new
+    // range starting after a task (invalid), ending before a task
+    // (invalid), still holding every task (valid).
+    @Test
+    void updateRejectsEnrollmentChangeWhileTasksExist() {
+        Enrollment other = new Enrollment();
+        other.setId(5L);
+        when(workPlanRepository.findById(1L)).thenReturn(Optional.of(workPlan));
+        when(enrollmentRepository.findById(5L)).thenReturn(Optional.of(other));
+        when(taskRepository.existsByWorkPlanId(1L)).thenReturn(true);
+
+        ConflictException exception = assertThrows(ConflictException.class,
+                () -> workPlanService.update(1L, new WorkPlanRequest(5L,
+                        request.rangeStart(), request.rangeEnd(), BigDecimal.ONE)));
+
+        assertEquals("Work plan enrollment cannot change while tasks exist",
+                exception.getMessage());
+        assertEquals(enrollment, workPlan.getEnrollment());
+        verify(workPlanRepository, never()).save(any());
+    }
+
+    @Test
+    void updateRejectsRangeStartingAfterATask() {
+        stubSameEnrollmentUpdate();
+        when(taskRepository.existsByWorkPlanIdAndTargetDateBefore(1L,
+                LocalDate.of(2026, 11, 1))).thenReturn(true);
+
+        ConflictException exception = assertThrows(ConflictException.class,
+                () -> workPlanService.update(1L, new WorkPlanRequest(2L,
+                        LocalDate.of(2026, 11, 1), request.rangeEnd(), BigDecimal.ONE)));
+
+        assertEquals(RANGE_EXCLUDES_TASK, exception.getMessage());
+        verify(workPlanRepository, never()).save(any());
+    }
+
+    @Test
+    void updateRejectsRangeEndingBeforeATask() {
+        stubSameEnrollmentUpdate();
+        when(taskRepository.existsByWorkPlanIdAndTargetDateBefore(1L,
+                request.rangeStart())).thenReturn(false);
+        when(taskRepository.existsByWorkPlanIdAndTargetDateAfter(1L,
+                LocalDate.of(2026, 10, 15))).thenReturn(true);
+
+        ConflictException exception = assertThrows(ConflictException.class,
+                () -> workPlanService.update(1L, new WorkPlanRequest(2L,
+                        request.rangeStart(), LocalDate.of(2026, 10, 15), BigDecimal.ONE)));
+
+        assertEquals(RANGE_EXCLUDES_TASK, exception.getMessage());
+        assertEquals(request.rangeEnd(), workPlan.getRangeEnd());
+        verify(workPlanRepository, never()).save(any());
+    }
+
+    @Test
+    void updateChangesRangeThatStillHoldsEveryTask() {
+        stubSameEnrollmentUpdate();
+        when(workPlanRepository.save(workPlan)).thenReturn(workPlan);
+
+        WorkPlanResponse response = workPlanService.update(1L,
+                new WorkPlanRequest(2L, LocalDate.of(2026, 10, 15),
+                        LocalDate.of(2026, 12, 1), BigDecimal.ONE));
+
+        assertEquals(LocalDate.of(2026, 10, 15), response.rangeStart());
+        assertEquals(LocalDate.of(2026, 12, 1), response.rangeEnd());
+        verify(taskRepository, never()).existsByWorkPlanId(any());
+    }
+
+    private void stubSameEnrollmentUpdate() {
+        when(workPlanRepository.findById(1L)).thenReturn(Optional.of(workPlan));
+        when(enrollmentRepository.findById(2L)).thenReturn(Optional.of(enrollment));
     }
 
     @Test

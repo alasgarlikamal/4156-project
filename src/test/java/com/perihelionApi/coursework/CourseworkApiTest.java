@@ -1,5 +1,7 @@
 /*
     AI usage: Coursework API Tests: Opus 5.5, ~126K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.coursework;
 
@@ -56,6 +58,10 @@ class CourseworkApiTest extends ApiTestSupport {
 
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
+
+    /** Message when dependents hold coursework in its course. */
+    private static final String COURSE_LOCKED = "Coursework course cannot "
+            + "change while submissions or tasks exist";
 
     /** Error message for an id path value of the wrong type. */
     private static final String INVALID_ID = "Invalid value for id";
@@ -379,6 +385,73 @@ class CourseworkApiTest extends ApiTestSupport {
             result.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value(COURSE_NOT_FOUND));
             assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
+    }
+
+    /**
+     * Tests for PUT on coursework that other records depend on, static
+     * analysis finding AI-1: the coursework could move to another course
+     * while submissions and tasks from enrollments in the old course still
+     * referred to it. Partitions: course changed with a submission
+     * (invalid), with a task (invalid); course kept with a submission
+     * (valid). A course change with no dependents is covered by the PUT
+     * tests above.
+     */
+    @Nested
+    @DisplayName("PUT /api/coursework/{id} with dependents")
+    class UpdateWithDependents {
+
+        @Test
+        @DisplayName("course change with a submission returns 409 and "
+                + "changes nothing")
+        void courseChangeWithSubmissionReturns409() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+            long id = createAssignment(courseId, title);
+            createSubmission(createEnrollment(courseId), id);
+
+            ResultActions result = putJson(pathOf(id), courseworkJson(
+                    createCourse(), ASSIGNMENT, title, DEADLINE, "3"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
+
+        @Test
+        @DisplayName("course change with a task returns 409 and changes "
+                + "nothing")
+        void courseChangeWithTaskReturns409() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+            long id = createAssignment(courseId, title);
+            long enrollmentId = createEnrollment(courseId);
+            LocalDate day = LocalDate.of(2026, 11, 2);
+            long planId = createWorkPlan(enrollmentId, day, day.plusDays(6));
+            createTask(planId, id, enrollmentId, day);
+
+            ResultActions result = putJson(pathOf(id), courseworkJson(
+                    createCourse(), ASSIGNMENT, title, DEADLINE, "3"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
+
+        @Test
+        @DisplayName("other fields change in the same course even with a "
+                + "submission")
+        void sameCourseEditWithSubmissionReturns200() throws Exception {
+            long courseId = createCourse();
+            long id = createAssignment(courseId, unique("Work"));
+            createSubmission(createEnrollment(courseId), id);
+            String newTitle = unique("New");
+
+            ResultActions result = putJson(pathOf(id), courseworkJson(
+                    courseId, EXAM, newTitle, LATER_DEADLINE, "5"));
+
+            result.andExpect(status().isOk());
+            assertStored(id, courseId, EXAM, newTitle, LATER_DEADLINE, 5);
         }
     }
 

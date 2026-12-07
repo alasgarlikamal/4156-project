@@ -1,5 +1,7 @@
 /*
     AI usage: Coursework tests: Grok 4.7, ~238K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.coursework;
 
@@ -33,6 +35,9 @@ import com.perihelionApi.task.TaskRepository;
 class CourseworkServiceTest {
 
     private static final Instant DEADLINE = Instant.parse("2026-11-01T23:59:00Z");
+
+    private static final String COURSE_LOCKED =
+            "Coursework course cannot change while submissions or tasks exist";
 
     @Mock
     private CourseworkRepository courseworkRepository;
@@ -119,6 +124,62 @@ class CourseworkServiceTest {
         assertEquals(new CourseworkResponse(1L, 3L, CourseworkKind.EXAM, "Final",
                 replacement.deadline(), BigDecimal.TEN),
                 courseworkService.update(1L, replacement));
+    }
+
+    // Static analysis finding AI-1: update moved coursework to another
+    // course even when submissions and tasks from the old course referred
+    // to it. Partitions of update: course changed with submissions
+    // (invalid), with tasks (invalid), with neither (valid, the test
+    // above); course kept with dependents (valid).
+    @Test
+    void updateRejectsCourseChangeWhileSubmissionsExist() {
+        stubMoveToCourse(3L);
+        when(submissionRepository.existsByCourseworkId(1L)).thenReturn(true);
+
+        ConflictException exception = assertThrows(ConflictException.class,
+                () -> courseworkService.update(1L, moveToCourse(3L)));
+
+        assertEquals(COURSE_LOCKED, exception.getMessage());
+        assertEquals(course, coursework.getCourse());
+        verify(courseworkRepository, never()).save(any());
+    }
+
+    @Test
+    void updateRejectsCourseChangeWhileTasksExist() {
+        stubMoveToCourse(3L);
+        when(submissionRepository.existsByCourseworkId(1L)).thenReturn(false);
+        when(taskRepository.existsByCourseworkId(1L)).thenReturn(true);
+
+        ConflictException exception = assertThrows(ConflictException.class,
+                () -> courseworkService.update(1L, moveToCourse(3L)));
+
+        assertEquals(COURSE_LOCKED, exception.getMessage());
+        verify(courseworkRepository, never()).save(any());
+    }
+
+    @Test
+    void updateEditsCourseworkWithDependentsWhenCourseIsKept() {
+        when(courseworkRepository.findById(1L)).thenReturn(Optional.of(coursework));
+        when(courseRepository.findById(2L)).thenReturn(Optional.of(course));
+        when(courseworkRepository.save(coursework)).thenReturn(coursework);
+        CourseworkRequest retitled = new CourseworkRequest(2L,
+                CourseworkKind.ASSIGNMENT, "Renamed", DEADLINE, BigDecimal.ONE);
+
+        assertEquals("Renamed", courseworkService.update(1L, retitled).title());
+        verify(submissionRepository, never()).existsByCourseworkId(any());
+        verify(taskRepository, never()).existsByCourseworkId(any());
+    }
+
+    private void stubMoveToCourse(final Long courseId) {
+        Course other = new Course();
+        other.setId(courseId);
+        when(courseworkRepository.findById(1L)).thenReturn(Optional.of(coursework));
+        when(courseRepository.findById(courseId)).thenReturn(Optional.of(other));
+    }
+
+    private static CourseworkRequest moveToCourse(final Long courseId) {
+        return new CourseworkRequest(courseId, CourseworkKind.ASSIGNMENT,
+                "Project proposal", DEADLINE, new BigDecimal("4.5"));
     }
 
     @Test
