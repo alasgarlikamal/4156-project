@@ -128,6 +128,29 @@ class ProgressApiTest extends ApiTestSupport {
         }
     }
 
+    // Finding AI-2 of the static analysis after run: with from and to both
+    // on the largest date there is, the range was short enough to pass and
+    // the day arithmetic overflowed into a 500. Partitions of the dates:
+    // 0001-01-01 and 9999-12-31, on the limits (valid); 0000-12-31,
+    // +10000-01-01 and the largest date (invalid).
+    @Test
+    void limitsDatesToFourDigitYears() throws Exception {
+        String path = "/api/enrollments/" + createEnrollment(createCourse())
+                + "/progress";
+        for (String day : new String[] {"0001-01-01", "9999-12-31"}) {
+            mvc().perform(get(path).param("from", day).param("to", day))
+                    .andExpect(status().isOk());
+        }
+        for (String day : new String[] {"0000-12-31", "+10000-01-01",
+                "+999999999-12-31"}) {
+            mvc().perform(get(path).param("from", day).param("to", day))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "dates must be from 0001-01-01 through "
+                                    + "9999-12-31"));
+        }
+    }
+
     private long submitAt(final long enrollment, final long coursework,
             final String timestamp) throws Exception {
         return idOf(postJson("/api/submissions",

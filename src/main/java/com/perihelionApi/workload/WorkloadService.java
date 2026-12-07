@@ -58,6 +58,12 @@ public class WorkloadService {
     /** The most days one analysis may cover, counting both ends. */
     public static final int MAX_RANGE_DAYS = 366;
 
+    /** The first date an analysis range may use. */
+    public static final LocalDate MIN_DATE = LocalDate.parse("0001-01-01");
+
+    /** The last date an analysis range may use. */
+    public static final LocalDate MAX_DATE = LocalDate.parse("9999-12-31");
+
         /** Enrollment persistence. */
     private final EnrollmentRepository enrollmentRepository;
         /** Coursework persistence. */
@@ -128,12 +134,15 @@ public class WorkloadService {
 
     /**
      * Checks an inclusive analysis range. The length limit bounds the work
-     * done per request and the size of the response.
+     * done per request and the size of the response. The date limits keep
+     * the week and day arithmetic inside what LocalDate can represent.
      *
      * @param from the first date to include
      * @param to   the last date to include
-     * @throws BadRequestException if the range is reversed or covers more
-     *                             than {@link #MAX_RANGE_DAYS} days
+     * @throws BadRequestException if the range is reversed, uses a date
+     *                             outside {@link #MIN_DATE} through
+     *                             {@link #MAX_DATE}, or covers more than
+     *                             {@link #MAX_RANGE_DAYS} days
      */
     public static void requireValidRange(final LocalDate from,
             final LocalDate to) {
@@ -144,6 +153,10 @@ public class WorkloadService {
         if (ChronoUnit.DAYS.between(from, to) >= MAX_RANGE_DAYS) {
             throw new BadRequestException("range must not cover more than "
                     + MAX_RANGE_DAYS + " days");
+        }
+        if (from.isBefore(MIN_DATE) || to.isAfter(MAX_DATE)) {
+            throw new BadRequestException("dates must be from " + MIN_DATE
+                    + " through " + MAX_DATE);
         }
     }
 

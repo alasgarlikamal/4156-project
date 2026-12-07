@@ -94,6 +94,33 @@ class WorkloadApiTest extends ApiTestSupport {
         }
     }
 
+    // Finding AI-2 of the static analysis after run: a date at the edge of
+    // what LocalDate can hold passed the checks, overflowed the week
+    // arithmetic and ended in a 500. Partitions of the dates: 0001-01-01
+    // and 9999-12-31, on the limits (valid); 0000-12-31 and +10000-01-01,
+    // just outside (invalid); the largest date there is (invalid).
+    @Test
+    @DisplayName("dates must be from year 1 through year 9999")
+    void limitsDatesToFourDigitYears() throws Exception {
+        long enrollment = createEnrollment(createCourse());
+
+        for (String day : new String[] {"0001-01-01", "9999-12-31"}) {
+            mvc().perform(get(path(enrollment)).param("from", day)
+                    .param("to", day))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.weeks.length()").value(1));
+        }
+        for (String day : new String[] {"0000-12-31", "+10000-01-01",
+                "+999999999-12-31"}) {
+            mvc().perform(get(path(enrollment)).param("from", day)
+                    .param("to", day))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "dates must be from 0001-01-01 through "
+                                    + "9999-12-31"));
+        }
+    }
+
     @Test
     @DisplayName("O2 P2 E2: reversed, missing and unknown inputs")
     void reportsReversedMissingAndUnknownInputs() throws Exception {

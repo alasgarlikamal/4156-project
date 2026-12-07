@@ -3,6 +3,7 @@
    unavailable */
 package com.perihelionApi.workload;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -146,6 +147,24 @@ class WorkloadServiceTest {
                 LocalDate.parse("2027-01-02")));
 
         verify(enrollmentRepository, never()).findById(1L);
+    }
+
+    // Finding AI-2 of the static analysis after run. Partitions of the
+    // dates: the first and last allowed day (valid); the day before the
+    // first, the day after the last and the largest date (invalid).
+    @Test
+    void requireValidRangeLimitsDatesToTheSupportedYears() {
+        LocalDate min = WorkloadService.MIN_DATE;
+        LocalDate max = WorkloadService.MAX_DATE;
+
+        assertDoesNotThrow(() -> WorkloadService.requireValidRange(min, min));
+        assertDoesNotThrow(() -> WorkloadService.requireValidRange(max, max));
+        assertThrows(BadRequestException.class, () -> WorkloadService
+                .requireValidRange(min.minusDays(1), min));
+        assertThrows(BadRequestException.class, () -> WorkloadService
+                .requireValidRange(max, max.plusDays(1)));
+        assertThrows(BadRequestException.class, () -> WorkloadService
+                .requireValidRange(LocalDate.MAX, LocalDate.MAX));
     }
 
     @Test
