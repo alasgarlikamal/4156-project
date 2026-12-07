@@ -1,5 +1,7 @@
 /*
     AI usage: Course API Tests: Opus 5.5, ~134K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
  */
 package com.perihelionApi.course;
 
@@ -183,6 +185,22 @@ class CourseApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$[*].id", hasItem(jsonInt(match))))
                     .andExpect(jsonPath("$[*].id",
                             not(hasItem(jsonInt(other)))));
+        }
+
+        // Static analysis finding AI-7: SQLite's upper() only changes
+        // ASCII letters, so a title with an accented capital was not found.
+        @Test
+        @DisplayName("title filter ignores case for accented letters too")
+        void titleFilterIgnoresCaseOutsideAscii() throws Exception {
+            String token = unique("Topic");
+            long match = createCourse("\u00c9tudes " + token, null,
+                    TERM_START, TERM_END);
+
+            ResultActions result = mvc().perform(get(PATH)
+                    .param("title", "\u00e9tudes " + token));
+
+            result.andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].id", hasItem(jsonInt(match))));
         }
 
         @Test

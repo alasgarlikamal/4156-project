@@ -2,6 +2,8 @@
 	AI usage: Course and Enrollment Tests: Grok 4.7, ~111K tokens
 	AI usage: get/list/update/delete tests added with Claude Code
 	(Claude Opus 5.5)
+	AI usage: Static analysis regression tests: Fable 5.2,
+	token count unavailable
  */
 package com.perihelionApi.course;
 
@@ -149,10 +151,22 @@ class CourseServiceTest {
 
 	@Test
 	void listByTrimmedTitleOnly() {
-		when(courseRepository.findByTitleContainingIgnoreCaseOrderByTitleAsc("soft"))
-				.thenReturn(List.of(course(1L, null, "Software")));
+		when(courseRepository.findAllByOrderByTitleAsc())
+				.thenReturn(List.of(course(1L, null, "Hardware"), course(2L, null, "Software")));
 
-		assertEquals(1, courseService.list("  soft ", null).size());
+		List<CourseResponse> courses = courseService.list("  SOFT ", null);
+
+		assertEquals(List.of(2L), courses.stream().map(CourseResponse::id).toList());
+	}
+
+	// Static analysis finding AI-7: the query's upper() only changed ASCII
+	// letters, so an accented capital never matched its lower-case form.
+	@Test
+	void listByTitleIgnoresCaseOfAccentedLetters() {
+		when(courseRepository.findAllByOrderByTitleAsc())
+				.thenReturn(List.of(course(1L, null, "\u00c9tudes avanc\u00e9es")));
+
+		assertEquals(1, courseService.list("\u00e9tudes", null).size());
 	}
 
 	@Test
@@ -165,10 +179,12 @@ class CourseServiceTest {
 
 	@Test
 	void listByTitleAndCode() {
-		when(courseRepository.findByTitleContainingIgnoreCaseAndCodeOrderByTitleAsc("ase", "COMS W4156"))
-				.thenReturn(List.of());
+		when(courseRepository.findByCodeOrderByTitleAsc("COMS W4156"))
+				.thenReturn(List.of(course(1L, "COMS W4156", "ASE"), course(2L, "COMS W4156", "Compilers")));
 
-		assertEquals(0, courseService.list("ase", "COMS W4156").size());
+		List<CourseResponse> courses = courseService.list("ase", "COMS W4156");
+
+		assertEquals(List.of(1L), courses.stream().map(CourseResponse::id).toList());
 	}
 
 	@Test
