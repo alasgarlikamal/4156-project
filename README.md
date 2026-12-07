@@ -246,9 +246,9 @@ below are reconstructed from memory, not copied verbatim.
 | Manual grade recording | OpenAI GPT-6.2 | "Add `PUT /submissions/{id}/grade` that only changes the grade (0–100) and leaves the other submission fields untouched." |
 | Work plan generation + tests | Fable 5.2 | "Given an enrollment, a date range and available hours per day, split each coursework's remaining (not yet planned) effort into tasks on the days before its deadline, at most 2 hours per session. Never exceed the daily hours, and store the plan and its tasks together." |
 | API tests (`*ApiTest`) | Claude Opus 5.5 | "Write end-to-end API tests for each resource from our `docs/api.md`, using `@SpringBootTest` + MockMvc with an in-memory database and nothing mocked. Cover the success case, every 400/404/409 case in the docs, and check that a failed request changes nothing." |
-| Static analysis: PMD setup, fixes for the findings, regression tests, reports | Claude Code (Fable 5.2), token count unavailable | See [Static analysis work](#static-analysis-work) below. |
+| Static analysis: PMD setup, fixes for the findings, regression tests, reports | Claude Code (Fable 5.2), token count unavailable | "lets focus on the static analysis with before/after reports. Create a plan", then "Go." after reading the plan. |
 | Static analysis: the AI review itself | Claude Code subagent (Opus 5.5): 245,980 tokens for the before run, 257,991 for the after run, about 52,500 for the re-check | The committed [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md), verbatim. |
-| Test documentation, missing test classes, testing guide | Claude Code (Fable 5.2), token count unavailable; its subagents for the partition documentation used 2,454,304 tokens in total | See [Test suite work](#test-suite-work) below. |
+| Test documentation, missing test classes, testing guide | Claude Code (Fable 5.2), token count unavailable; its subagents for the partition documentation used 2,454,304 tokens in total | "Lets focus purely on testing. Create a plan that makes the necessary changes to the test suite so that they are in line with the rubric. Adding tests is okay when there is a clear lack or gap in the required tests, but the focus should not be adding more tests.", then "Go with step 7." after reading the plan. |
 | Bug fixes, `CourseSessionServiceTest` | Claude Code (Opus 5.5) | "Our 4 disabled API tests return 500 instead of 409 (deleting a course with coursework/sessions, duplicate session slot). Check for these cases in the service and throw `ConflictException`, re-enable the tests, and add unit tests for `CourseSessionService`." |
 
 ### Academic progress
@@ -268,38 +268,3 @@ Implementation prompt
 The implementation follows the resulting outline and the follow-up confirming
 that the existing workload service was available on the academic analysis
 branch. Progress reuses the grade-summary and workload services.
-
-### Static analysis work
-
-Claude Code (Fable 5.2) set up PMD, wrote the fixes and their regression
-tests, and wrote the reports under `docs/reports/static-analysis/`. The AI
-review that found the seven defects was a separate, read-only Claude Code
-subagent on Claude Opus 5.5; it was run once before the fixes and once after,
-with the same committed prompt, and then asked to re-check its after
-findings. The relevant part of each prompt is copied below as it was typed.
-
-Planning prompt
-
-> lets focus on the static analysis with before/after reports. Create a plan
-
-Implementation prompt, after reading the plan
-
-> Go.
-
-Review prompt: [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md)
-
-### Test suite work
-
-Claude Code (Fable 5.2) wrote the test classes added in this work, the fix
-for SQLite constraint errors in `GlobalExceptionHandler`, and
-[docs/testing.md](docs/testing.md). Its subagents wrote the partition lists
-in the existing test classes and added tests for partitions that had none.
-The relevant part of each prompt is copied below as it was typed.
-
-Planning prompt
-
-> Lets focus purely on testings. Create a plan that makes the nessicary changes to the test suite so that they are in line with the rubric. Adding tests is okay when there is a clear lack or gap in the required tests, but the focus should not be adding more tests.
-
-Implementation prompt, after reading the plan
-
-> Go with step 7.
