@@ -110,6 +110,11 @@ requests through MockMvc, with nothing mocked. They use their own in-memory
 database, and the shared setup is in
 [ApiTestSupport](src/test/java/com/perihelionApi/ApiTestSupport.java).
 
+[docs/testing.md](docs/testing.md) lists every test class with its level and
+what it runs with. Each test class lists the equivalence partitions of its
+inputs in its class comment, and each test's display name starts with the ids
+of the partitions it covers.
+
 ```bash
 # Style checks, tests, packaging, and coverage report
 ./mvnw clean verify
@@ -119,6 +124,9 @@ database, and the shared setup is in
 
 # API tests only
 ./mvnw test -Dtest='*ApiTest*'
+
+# Integration tests only
+./mvnw test -Dtest='*IntegrationTest'
 
 # Static analysis only
 ./mvnw compile pmd:check
@@ -133,7 +141,8 @@ database, and the shared setup is in
   `verify` with the rules in [pmd-ruleset.xml](pmd-ruleset.xml), and any
   violation fails the build. See [Static analysis](#static-analysis).
 - **JaCoCo 0.8.15**: records coverage during tests and generates reports during
-  `verify`. No minimum-coverage enforcement is configured.
+  `verify`. The build fails if the full test suite covers less than 80% of the
+  branches.
 - **GitHub Actions**: [ci.yml](.github/workflows/ci.yml) runs Checkstyle, PMD,
   and the unit, API and integration tests on pushes and pull requests, each as
   its own step. Every run uploads its Checkstyle, PMD, test and coverage
@@ -147,19 +156,24 @@ database, and the shared setup is in
 | Coverage HTML | `target/site/jacoco/index.html` |
 | Coverage XML / CSV | `target/site/jacoco/jacoco.xml` / `jacoco.csv` |
 
-**Style checker report:** the Checkstyle report for this release is committed in
-[docs/reports/checkstyle/](docs/reports/checkstyle/) (`checkstyle.html`,
-`checkstyle-result.xml`): 71 files checked, 0 violations. Regenerate it with
-`./mvnw checkstyle:checkstyle` (output in `target/reports/checkstyle.html`).
+The reports of this release are committed under [docs/reports/](docs/reports/):
 
-The minimum required branch coverage is 55%; the current test suite reaches
-**95.3% branch coverage** (181 of 190 branches).
+| Report | Committed copy | Result |
+| --- | --- | --- |
+| Test results | [tests/surefire.html](docs/reports/tests/surefire.html) | 707 tests, 0 failures, 0 errors, 0 skipped |
+| Coverage | [coverage/index.html](docs/reports/coverage/index.html), with `jacoco.xml` and `jacoco.csv` | 99.0% branch coverage (311 of 314 branches) |
+| Style | [checkstyle/checkstyle.html](docs/reports/checkstyle/checkstyle.html), `checkstyle-result.xml` | 90 files checked, 0 violations |
+| Static analysis | [static-analysis/](docs/reports/static-analysis/) | 0 PMD violations; see [Static analysis](#static-analysis) |
 
-![JaCoCo coverage report showing 95% branch coverage](docs/images/coverage-report.png)
+Regenerate them with `./mvnw clean verify`, then
+`./mvnw surefire-report:report-only` for the test results page, and
+`./mvnw clean checkstyle:checkstyle` for the style report.
 
-The 4 bugs found by API testing (deleting a course that still has coursework or
-sessions, and creating or moving a course session onto an occupied time slot,
-returned 500) are fixed and now return 409; their API tests are enabled.
+Bugs found by the tests are fixed. The 4 found by API testing in the first
+iteration (deleting a course that still has coursework or sessions, and
+creating or moving a course session onto an occupied time slot, returned 500)
+return 409, and so does a row that SQLite refuses, which the database
+integration test found would have been a 500.
 
 ### Static analysis
 
@@ -234,6 +248,7 @@ below are reconstructed from memory, not copied verbatim.
 | API tests (`*ApiTest`) | Claude Opus 5.5 | "Write end-to-end API tests for each resource from our `docs/api.md`, using `@SpringBootTest` + MockMvc with an in-memory database and nothing mocked. Cover the success case, every 400/404/409 case in the docs, and check that a failed request changes nothing." |
 | Static analysis: PMD setup, fixes for the findings, regression tests, reports | Claude Code (Fable 5.2), token count unavailable | See [Static analysis work](#static-analysis-work) below. |
 | Static analysis: the AI review itself | Claude Code subagent (Opus 5.5): 245,980 tokens for the before run, 257,991 for the after run, about 52,500 for the re-check | The committed [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md), verbatim. |
+| Test documentation, missing test classes, testing guide | Claude Code (Fable 5.2), token count unavailable; its subagents for the partition documentation used 2,454,304 tokens in total | See [Test suite work](#test-suite-work) below. |
 | Bug fixes, `CourseSessionServiceTest` | Claude Code (Opus 5.5) | "Our 4 disabled API tests return 500 instead of 409 (deleting a course with coursework/sessions, duplicate session slot). Check for these cases in the service and throw `ConflictException`, re-enable the tests, and add unit tests for `CourseSessionService`." |
 
 ### Academic progress
@@ -272,3 +287,19 @@ Implementation prompt, after reading the plan
 > Go.
 
 Review prompt: [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md)
+
+### Test suite work
+
+Claude Code (Fable 5.2) wrote the test classes added in this work, the fix
+for SQLite constraint errors in `GlobalExceptionHandler`, and
+[docs/testing.md](docs/testing.md). Its subagents wrote the partition lists
+in the existing test classes and added tests for partitions that had none.
+The relevant part of each prompt is copied below as it was typed.
+
+Planning prompt
+
+> Lets focus purely on testings. Create a plan that makes the nessicary changes to the test suite so that they are in line with the rubric. Adding tests is okay when there is a clear lack or gap in the required tests, but the focus should not be adding more tests.
+
+Implementation prompt, after reading the plan
+
+> Go with step 7.
