@@ -161,7 +161,7 @@ The reports of this release are committed under [docs/reports/](docs/reports/):
 | Report | Committed copy | Result |
 | --- | --- | --- |
 | Test results | [tests/surefire.html](docs/reports/tests/surefire.html) | 707 tests, 0 failures, 0 errors, 0 skipped |
-| Coverage | [coverage/index.html](docs/reports/coverage/index.html), with `jacoco.xml` and `jacoco.csv` | 99.0% branch coverage (311 of 314 branches) |
+| Coverage | [coverage/index.html](docs/reports/coverage/index.html) (summary page), with `jacoco.xml` and `jacoco.csv` | 99.0% branch coverage (311 of 314 branches) |
 | Style | [checkstyle/checkstyle.html](docs/reports/checkstyle/checkstyle.html), `checkstyle-result.xml` | 90 files checked, 0 violations |
 | Static analysis | [static-analysis/](docs/reports/static-analysis/) | 0 PMD violations; see [Static analysis](#static-analysis) |
 
