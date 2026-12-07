@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -117,9 +118,9 @@ public class GradeSummaryService {
         if (!courseRepository.existsById(courseId)) {
             throw new NotFoundException("Course not found: " + courseId);
         }
-        var gradesByEnrollment = qualifyingGrades(submissionRepository
-                .findForGradeSummaryByCourseId(courseId), courseId, from, to)
-                .stream()
+        Map<Long, List<BigDecimal>> gradesByEnrollment = qualifyingGrades(
+                submissionRepository.findForGradeSummaryByCourseId(courseId),
+                courseId, from, to).stream()
                 .collect(Collectors.groupingBy(
                         submission -> submission.getEnrollment().getId(),
                         Collectors.mapping(
