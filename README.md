@@ -119,6 +119,9 @@ database, and the shared setup is in
 
 # API tests only
 ./mvnw test -Dtest='*ApiTest*'
+
+# Static analysis only
+./mvnw compile pmd:check
 ```
 
 - **Checkstyle 12.3.1**, via Maven plugin 3.6.0: custom Sun-based rules in
@@ -126,15 +129,21 @@ database, and the shared setup is in
   imports, and whitespace. These are the same rules we used for the MiniProject.
   The build checks production sources; test sources are excluded in the POM.
   The Checkstyle report comes back clean.
+- **PMD 7.7.0**, via Maven plugin 3.26.0: the static bug finder. It runs during
+  `verify` with the rules in [pmd-ruleset.xml](pmd-ruleset.xml), and any
+  violation fails the build. See [Static analysis](#static-analysis).
 - **JaCoCo 0.8.15**: records coverage during tests and generates reports during
   `verify`. No minimum-coverage enforcement is configured.
-- **GitHub Actions**: [ci.yml](.github/workflows/ci.yml) runs Checkstyle and Maven
-  verification on pushes and pull requests.
+- **GitHub Actions**: [ci.yml](.github/workflows/ci.yml) runs Checkstyle, PMD,
+  and the unit, API and integration tests on pushes and pull requests, each as
+  its own step. Every run uploads its Checkstyle, PMD, test and coverage
+  reports as the `ci-reports` artifact.
 
 | Report | Generated location |
 | --- | --- |
 | Test results (Surefire) | `target/surefire-reports/` |
 | Style findings | `target/checkstyle-result.xml` and console output |
+| Static analysis findings | `target/pmd.xml` and console output |
 | Coverage HTML | `target/site/jacoco/index.html` |
 | Coverage XML / CSV | `target/site/jacoco/jacoco.xml` / `jacoco.csv` |
 
@@ -152,12 +161,46 @@ The 4 bugs found by API testing (deleting a course that still has coursework or
 sessions, and creating or moving a course session onto an occupied time slot,
 returned 500) are fixed and now return 409; their API tests are enabled.
 
+### Static analysis
+
+The before and after reports are committed in
+[docs/reports/static-analysis/](docs/reports/static-analysis/), with a
+[summary](docs/reports/static-analysis/README.md) of every finding and what we
+did about it.
+
+| Bug finder | Rule set | Before | After |
+| --- | --- | --- | --- |
+| PMD 7.7.0 | [pmd-ruleset.xml](pmd-ruleset.xml): all rules of PMD's Error Prone, Best Practices, Multithreading, Performance and Security categories, less two | 21 findings | 0 findings |
+| AI static review, Claude Opus 5.5 | [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md) | 7 defects | None of the 7 reported again. 4 new ones reported, all fixed |
+
+PMD's findings were code quality. The AI review found the behaviour defects:
+updates that left submissions and tasks pointing at the wrong course, unbounded
+date ranges, a wrong error body, failed requests logged as successful, a
+rounding error in the course average, and a title filter that missed accented
+letters. All seven are fixed, and each fix has regression tests that fail on
+the old code. The after run reported four further edge cases (an effort value
+too large to store, dates at the end of the calendar, an encoded path that
+skipped the client id check, and a 500 for clients that do not accept JSON);
+these are fixed and tested too.
+
+Two PMD rules are disabled, with the reason written next to each in
+`pmd-ruleset.xml`:
+
+- `UseConcurrentHashMap`: all six places it reported are maps created and used
+  inside one method call, which no other thread can reach.
+- `AvoidInstantiatingObjectsInLoops`: the one real case is fixed; the others
+  build one object per element because the result needs one.
+
+No finding is suppressed in the code: there are no `NOPMD` comments and no
+`@SuppressWarnings("PMD")`.
+
 ## Third-party software
 
 Application and testing libraries are downloaded through Maven; dependency
 versions are declared or managed through [pom.xml](pom.xml). Run
 `./mvnw dependency:tree` for the resolved list. These include Spring Boot,
-Hibernate, SQLite JDBC, JUnit, and Mockito, plus Checkstyle and JaCoCo plugins.
+Hibernate, SQLite JDBC, JUnit, and Mockito, plus Checkstyle, PMD, and JaCoCo
+plugins.
 No other vendored third-party application code was identified during this review.
 
 Included third-party build scripts: `mvnw`, `mvnw.cmd`, and
@@ -165,6 +208,8 @@ Included third-party build scripts: `mvnw`, `mvnw.cmd`, and
 [Apache Maven Wrapper](https://github.com/apache/maven-wrapper).
 [checkstyle.xml](checkstyle.xml) is a custom configuration based on Checkstyle's
 [Sun ruleset](https://github.com/checkstyle/checkstyle/blob/master/src/main/resources/sun_checks.xml).
+[pmd-ruleset.xml](pmd-ruleset.xml) is our own file; it selects rule categories
+that ship with [PMD](https://pmd.github.io/).
 
 ## Project management
 
@@ -187,6 +232,8 @@ below are reconstructed from memory, not copied verbatim.
 | Manual grade recording | OpenAI GPT-6.2 | "Add `PUT /submissions/{id}/grade` that only changes the grade (0–100) and leaves the other submission fields untouched." |
 | Work plan generation + tests | Fable 5.2 | "Given an enrollment, a date range and available hours per day, split each coursework's remaining (not yet planned) effort into tasks on the days before its deadline, at most 2 hours per session. Never exceed the daily hours, and store the plan and its tasks together." |
 | API tests (`*ApiTest`) | Claude Opus 5.5 | "Write end-to-end API tests for each resource from our `docs/api.md`, using `@SpringBootTest` + MockMvc with an in-memory database and nothing mocked. Cover the success case, every 400/404/409 case in the docs, and check that a failed request changes nothing." |
+| Static analysis: PMD setup, fixes for the findings, regression tests, reports | Claude Code (Fable 5.2), token count unavailable | See [Static analysis work](#static-analysis-work) below. |
+| Static analysis: the AI review itself | Claude Code subagent (Opus 5.5): 245,980 tokens for the before run, 257,991 for the after run, about 52,500 for the re-check | The committed [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md), verbatim. |
 | Bug fixes, `CourseSessionServiceTest` | Claude Code (Opus 5.5) | "Our 4 disabled API tests return 500 instead of 409 (deleting a course with coursework/sessions, duplicate session slot). Check for these cases in the service and throw `ConflictException`, re-enable the tests, and add unit tests for `CourseSessionService`." |
 
 ### Academic progress
@@ -206,3 +253,22 @@ Implementation prompt
 The implementation follows the resulting outline and the follow-up confirming
 that the existing workload service was available on the academic analysis
 branch. Progress reuses the grade-summary and workload services.
+
+### Static analysis work
+
+Claude Code (Fable 5.2) set up PMD, wrote the fixes and their regression
+tests, and wrote the reports under `docs/reports/static-analysis/`. The AI
+review that found the seven defects was a separate, read-only Claude Code
+subagent on Claude Opus 5.5; it was run once before the fixes and once after,
+with the same committed prompt, and then asked to re-check its after
+findings. The relevant part of each prompt is copied below as it was typed.
+
+Planning prompt
+
+> lets focus on the static analysis with before/after reports. Create a plan
+
+Implementation prompt, after reading the plan
+
+> Go.
+
+Review prompt: [ai-review-prompt.md](docs/reports/static-analysis/ai-review-prompt.md)
