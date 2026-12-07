@@ -1,3 +1,4 @@
+# AI usage: PMD and report upload steps: Fable 5.2, token count unavailable
 name: CI
 
 on:
@@ -25,8 +26,26 @@ jobs:
       - name: Checkstyle
         run: ./mvnw -B -ntp checkstyle:check
 
-      # Run even if Checkstyle failed so both results show up in one run.
-      # Checkstyle is skipped here because the previous step already ran it.
-      - name: Build and run unit tests
+      # The later steps run even if an earlier one failed, so style, static
+      # analysis and test results all show up in one run. Each tool is skipped
+      # in the steps after its own.
+      # PMD resolves types from the compiled classes, so compile first.
+      - name: PMD static analysis
         if: success() || failure()
-        run: ./mvnw -B -ntp verify -Dcheckstyle.skip
+        run: ./mvnw -B -ntp compile pmd:check -Dcheckstyle.skip
+
+      - name: Build and run unit, API and integration tests
+        if: success() || failure()
+        run: ./mvnw -B -ntp verify -Dcheckstyle.skip -Dpmd.skip
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-reports
+          if-no-files-found: warn
+          path: |
+            target/checkstyle-result.xml
+            target/pmd.xml
+            target/surefire-reports/
+            target/site/jacoco/
