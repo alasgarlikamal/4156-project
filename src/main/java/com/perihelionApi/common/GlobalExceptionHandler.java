@@ -1,14 +1,21 @@
 /* copilot wrote this file, 81k tokens */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
+/* AI usage: SQLite constraint errors as 409: Fable 5.2, token count
+   unavailable */
 package com.perihelionApi.common;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -18,6 +25,16 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** Message for a request that a database rule refused. */
+    private static final String DATA_CONFLICT_MESSAGE =
+            "Request conflicts with existing data";
+
+    /** SQLite's result code for a broken unique, key or check rule. */
+    private static final int SQLITE_CONSTRAINT = 19;
+
+    /** Keeps the primary result code of an extended SQLite code. */
+    private static final int PRIMARY_CODE_MASK = 0xFF;
 
     /**
      * Handles bean validation failures on request bodies.
@@ -35,7 +52,7 @@ public class GlobalExceptionHandler {
         exception.getBindingResult().getGlobalErrors().forEach(objectError ->
                 fieldErrors.putIfAbsent(objectError.getObjectName(),
                         objectError.getDefaultMessage()));
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse("Validation failed", fieldErrors));
     }
 
@@ -48,7 +65,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ErrorResponse> handleBadRequest(
             final BadRequestException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(exception.getMessage(), Map.of()));
     }
 
@@ -61,7 +78,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadable(
             final HttpMessageNotReadableException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse("Malformed request body", Map.of()));
     }
 
@@ -74,9 +91,23 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(
             final MethodArgumentTypeMismatchException exception) {
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(
                         "Invalid value for " + exception.getName(), Map.of()));
+    }
+
+    /**
+     * Handles required query parameters that were not sent.
+     *
+     * @param exception the missing parameter
+     * @return a 400 response naming the missing parameter
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(
+            final MissingServletRequestParameterException exception) {
+        return json(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse("Missing required parameter "
+                        + exception.getParameterName(), Map.of()));
     }
 
     /**
@@ -88,7 +119,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(
             final NotFoundException exception) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        return json(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(exception.getMessage(), Map.of()));
     }
 
@@ -101,7 +132,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflict(
             final ConflictException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return json(HttpStatus.CONFLICT)
                 .body(new ErrorResponse(exception.getMessage(), Map.of()));
     }
 
@@ -114,9 +145,35 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(
             final DataIntegrityViolationException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ErrorResponse(
-                        "Request conflicts with existing data", Map.of()));
+        return json(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(DATA_CONFLICT_MESSAGE, Map.of()));
     }
 
+    /**
+     * Handles database errors that Hibernate does not classify. Its SQLite
+     * dialect reports a broken unique, foreign key or check rule this way,
+     * so those are answered as conflicts. Any other error is thrown again.
+     *
+     * @param exception the database error
+     * @return a 409 response for a broken database rule
+     */
+    @ExceptionHandler(JpaSystemException.class)
+    public ResponseEntity<ErrorResponse> handleJpaSystem(
+            final JpaSystemException exception) {
+        if (exception.getMostSpecificCause() instanceof SQLException cause
+                && (cause.getErrorCode() & PRIMARY_CODE_MASK)
+                        == SQLITE_CONSTRAINT) {
+            return json(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse(DATA_CONFLICT_MESSAGE, Map.of()));
+        }
+        throw exception;
+    }
+
+    // Errors are always written as JSON. Without a content type the body
+    // is negotiated against the request's Accept header, and a client that
+    // asked only for text/calendar got a 500 in place of the error.
+    private static ResponseEntity.BodyBuilder json(final HttpStatus status) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON);
+    }
 }

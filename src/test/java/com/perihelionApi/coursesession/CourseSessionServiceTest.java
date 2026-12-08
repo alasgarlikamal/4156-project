@@ -1,5 +1,6 @@
 /*
     AI usage: Course session service unit tests: Claude Code (Claude Opus 5.5)
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.coursesession;
 
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,8 +33,31 @@ import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.course.Course;
 import com.perihelionApi.course.CourseRepository;
 
-/** Unit tests for {@link CourseSessionService} with mocked repositories. */
+/**
+ * Unit tests for {@link CourseSessionService}; together they are its class
+ * test. The repositories are Mockito mocks.
+ *
+ * <p>Equivalence partitions, by input. Each test names the ones it covers.
+ * <ul>
+ * <li>Course id, on create: C1 existing (valid); C2 unknown (invalid).</li>
+ * <li>Sessions the course holds, on create: C3 none with the requested
+ *     weekday and times (valid); C4 one with them (invalid).</li>
+ * <li>Course id, on list: L1 existing (valid); L2 unknown (invalid).</li>
+ * <li>Stored sessions, on list: L3 several (valid).</li>
+ * <li>Course id, on update: U1 existing (valid); U2 unknown (invalid).</li>
+ * <li>Session id, on update: U3 of the course (valid); U4 unknown; U5 of
+ *     another course (both invalid).</li>
+ * <li>Other sessions of the course, on update: U6 none with the requested
+ *     weekday and times (valid); U7 one with them (invalid).</li>
+ * <li>Course id, on delete: D1 existing (valid); D2 unknown (invalid).</li>
+ * <li>Session id, on delete: D3 of the course (valid); D4 unknown; D5 of
+ *     another course (both invalid).</li>
+ * <li>Course id, on export: X1 existing (valid); X2 unknown (invalid).</li>
+ * <li>Stored sessions, on export: X3 one or more (valid).</li>
+ * </ul>
+ */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("CourseSessionService")
 class CourseSessionServiceTest {
 
     private static final long COURSE_ID = 1L;
@@ -58,9 +83,12 @@ class CourseSessionServiceTest {
     }
 
     @Nested
+    @DisplayName("create")
     class Create {
 
         @Test
+        @DisplayName("C1 C3: saves the session for the course and returns "
+                + "it")
         void savesSessionForExistingCourse() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.of(course));
@@ -83,6 +111,7 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("C2: unknown course is rejected and nothing is saved")
         void rejectsUnknownCourse() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.empty());
@@ -96,6 +125,8 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("C1 C4: a duplicate session is rejected and nothing is "
+                + "saved")
         void rejectsIdenticalSessionInSameCourse() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.of(course));
@@ -115,9 +146,12 @@ class CourseSessionServiceTest {
     }
 
     @Nested
+    @DisplayName("list")
     class ListSessions {
 
         @Test
+        @DisplayName("L1 L3: returns the sessions in the order the "
+                + "repository gives them")
         void returnsSessionsInRepositoryOrder() {
             CourseSession monday = session(SESSION_ID, course, 1);
             CourseSession friday = session(SESSION_ID + 1, course, 5);
@@ -135,6 +169,7 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("L2: unknown course is rejected")
         void rejectsUnknownCourse() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.empty());
@@ -145,9 +180,12 @@ class CourseSessionServiceTest {
     }
 
     @Nested
+    @DisplayName("update")
     class Update {
 
         @Test
+        @DisplayName("U1 U3 U6: replaces the weekday and times and keeps "
+                + "the id")
         void replacesWeekdayAndTimes() {
             CourseSession existing = session(SESSION_ID, course, 1);
             when(courseRepository.findById(COURSE_ID))
@@ -166,6 +204,8 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("U1 U3 U7: a move onto another session's slot is "
+                + "rejected and nothing is saved")
         void rejectsMoveOntoAnotherSessionsSlot() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.of(course));
@@ -183,6 +223,7 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("U1 U4: unknown session is rejected")
         void rejectsUnknownSession() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.of(course));
@@ -198,6 +239,8 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("U1 U5: session of another course is rejected and "
+                + "nothing is saved")
         void rejectsSessionOfAnotherCourse() {
             CourseSession foreign =
                     session(SESSION_ID, course(OTHER_COURSE_ID), 1);
@@ -211,12 +254,29 @@ class CourseSessionServiceTest {
                     new CourseSessionRequest(1, START, END)));
             verify(sessionRepository, never()).save(any());
         }
+
+        @Test
+        @DisplayName("U2: unknown course is rejected and nothing is saved")
+        void rejectsUnknownCourse() {
+            when(courseRepository.findById(COURSE_ID))
+                    .thenReturn(Optional.empty());
+
+            NotFoundException exception = assertThrows(
+                    NotFoundException.class, () -> service.update(COURSE_ID,
+                            SESSION_ID,
+                            new CourseSessionRequest(1, START, END)));
+
+            assertEquals("Course not found", exception.getMessage());
+            verify(sessionRepository, never()).save(any());
+        }
     }
 
     @Nested
+    @DisplayName("delete")
     class Delete {
 
         @Test
+        @DisplayName("D1 D3: deletes the session of the course")
         void deletesSessionOfCourse() {
             CourseSession existing = session(SESSION_ID, course, 1);
             when(courseRepository.findById(COURSE_ID))
@@ -230,6 +290,8 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("D2: unknown course is rejected and nothing is "
+                + "deleted")
         void rejectsUnknownCourse() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.empty());
@@ -238,12 +300,48 @@ class CourseSessionServiceTest {
                     () -> service.delete(COURSE_ID, SESSION_ID));
             verify(sessionRepository, never()).delete(any());
         }
+
+        @Test
+        @DisplayName("D1 D4: unknown session is rejected and nothing is "
+                + "deleted")
+        void rejectsUnknownSession() {
+            when(courseRepository.findById(COURSE_ID))
+                    .thenReturn(Optional.of(course));
+            when(sessionRepository.findById(SESSION_ID))
+                    .thenReturn(Optional.empty());
+
+            NotFoundException exception = assertThrows(
+                    NotFoundException.class,
+                    () -> service.delete(COURSE_ID, SESSION_ID));
+
+            assertEquals("Course session not found", exception.getMessage());
+            verify(sessionRepository, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("D1 D5: session of another course is rejected and "
+                + "nothing is deleted")
+        void rejectsSessionOfAnotherCourse() {
+            CourseSession foreign =
+                    session(SESSION_ID, course(OTHER_COURSE_ID), 1);
+            when(courseRepository.findById(COURSE_ID))
+                    .thenReturn(Optional.of(course));
+            when(sessionRepository.findById(SESSION_ID))
+                    .thenReturn(Optional.of(foreign));
+
+            assertThrows(NotFoundException.class,
+                    () -> service.delete(COURSE_ID, SESSION_ID));
+            verify(sessionRepository, never()).delete(any());
+        }
     }
 
     @Nested
+    @DisplayName("exportCalendar")
     class ExportCalendar {
 
         @Test
+        @DisplayName("X1 X3: exports one event per meeting date of the "
+                + "term")
         void exportsOneEventPerMeetingDate() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.of(course));
@@ -259,6 +357,7 @@ class CourseSessionServiceTest {
         }
 
         @Test
+        @DisplayName("X2: unknown course is rejected")
         void rejectsUnknownCourse() {
             when(courseRepository.findById(COURSE_ID))
                     .thenReturn(Optional.empty());

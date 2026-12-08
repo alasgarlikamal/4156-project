@@ -1,3 +1,4 @@
+<!-- AI usage: Static analysis fixes (new limits and 409 responses): Fable 5.2, token count unavailable -->
 # API reference
 
 [Back to README](../README.md)
@@ -17,10 +18,13 @@ without cascading related records. Lists return JSON arrays, including `[]`
 when nothing matches.
 
 Clients may send an `X-Client-Id: <uuid>` header to identify their instance.
-It is optional, but a value that is not a UUID returns 400 `Invalid
-X-Client-Id header` on any `/api/**` path. Every API request is logged with
-its method, path, status, time, and client id (null when the header is
-absent). See [Client activity](#client-activity).
+It is optional, but a value that is not a UUID in the 36-character form
+(`6f1c2a8e-3b4d-4e5f-9a0b-1c2d3e4f5a6b`) returns 400 `Invalid X-Client-Id
+header` on any `/api/**` path. Every API request is logged with its method,
+path, status, time, and client id (null when the header is absent); `OPTIONS`
+requests, which browsers send as CORS preflights, are not. A request
+that ends in an unexpected server error is logged with status 500. See
+[Client activity](#client-activity).
 
 Browser clients on other origins may call `/api/**`: CORS allows GET, POST,
 PUT, DELETE, and the `Content-Type` and `X-Client-Id` headers. Allowed
@@ -49,15 +53,15 @@ resource-specific errors follow the table.
 | GET | `/enrollments` | Optional `courseId`, `learnerRef` | 200, enrollment array | 400 invalid parameters |
 | GET | `/enrollments/{id}` | Enrollment ID | 200, enrollment object | 404 missing enrollment |
 | GET | `/enrollments/{id}/grade-summary` | Required `from`, `to` | 200, enrollment grade summary | 400 invalid dates; 404 missing enrollment |
-| GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 invalid or reversed dates; 404 missing enrollment |
-| GET | `/enrollments/{id}/progress?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, academic progress report | 400 missing, invalid, or reversed dates; 404 missing enrollment |
+| GET | `/enrollments/{id}/workload?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, weekly workload analysis | 400 missing, invalid, or reversed dates, or a range over 366 days; 404 missing enrollment |
+| GET | `/enrollments/{id}/progress?from={date}&to={date}` | Enrollment ID and inclusive ISO dates | 200, academic progress report | 400 missing, invalid, or reversed dates, or a range over 366 days; 404 missing enrollment |
 | POST | `/enrollments/{id}/work-plan` | Work plan generation body | 201, generated work plan with its tasks | 400 invalid body; 404 missing enrollment |
-| PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair |
+| PUT | `/enrollments/{id}` | Enrollment ID and enrollment body | 200, updated enrollment | 400 invalid body; 404 missing enrollment/course; 409 duplicate pair, or a course change while submissions or tasks exist |
 | DELETE | `/enrollments/{id}` | Enrollment ID | 204, empty body | 404 missing enrollment; 409 dependent submissions or work plans |
 | POST | `/coursework` | Coursework body | 201, coursework object | 400 invalid body; 404 missing course |
-| GET | `/coursework` | Optional `courseId`, `kind` | 200, coursework array | 400 invalid `kind` |
+| GET | `/coursework` | Optional `courseId`, `kind` | 200, coursework array | 400 invalid `courseId` or `kind` |
 | GET | `/coursework/{id}` | Coursework ID | 200, coursework object | 404 missing coursework |
-| PUT | `/coursework/{id}` | Coursework ID and coursework body | 200, updated coursework | 400 invalid body; 404 missing coursework/course |
+| PUT | `/coursework/{id}` | Coursework ID and coursework body | 200, updated coursework | 400 invalid body; 404 missing coursework/course; 409 course change while submissions or tasks exist |
 | DELETE | `/coursework/{id}` | Coursework ID | 204, empty body | 404 missing coursework; 409 dependent submissions or tasks |
 | POST | `/submissions` | Submission body | 201, submission object | 400 invalid body; 404 missing enrollment or coursework; 409 wrong course or duplicate pair |
 | GET | `/submissions` | Optional `enrollmentId`, `courseworkId` | 200, submission array | 400 invalid parameters |
@@ -68,7 +72,7 @@ resource-specific errors follow the table.
 | POST | `/workplans` | Work plan body | 201, work plan object | 400 invalid body; 404 missing enrollment |
 | GET | `/workplans` | Optional `enrollmentId` | 200, work plan array | 400 invalid parameters |
 | GET | `/workplans/{id}` | Work plan ID | 200, work plan object | 404 missing work plan |
-| PUT | `/workplans/{id}` | Work plan ID and work plan body | 200, updated work plan | 400 invalid body; 404 missing work plan or enrollment |
+| PUT | `/workplans/{id}` | Work plan ID and work plan body | 200, updated work plan | 400 invalid body; 404 missing work plan or enrollment; 409 enrollment change while tasks exist, or a range that leaves out a task |
 | DELETE | `/workplans/{id}` | Work plan ID | 204, empty body | 404 missing work plan; 409 dependent tasks |
 | POST | `/tasks` | Task body | 201, task object | 400 invalid body; 404 missing work plan, coursework, or enrollment; 409 inconsistent task |
 | GET | `/tasks` | Optional `enrollmentId`, `workPlanId`, `courseworkId` | 200, task array | 400 invalid parameters |
@@ -87,7 +91,8 @@ POST/PUT body:
 ```
 
 `title` is required, nonblank, and at most 255 characters. Both dates are required
-and `termStart` must be strictly earlier than `termEnd`. Optional `code` can be
+and `termStart` must be strictly earlier than `termEnd`. The term may cover at
+most 366 days, counting both dates. Optional `code` can be
 null or empty, or match four uppercase letters, a space, one uppercase letter,
 and four digits (for example `COMS W4156`); maximum length is 32. Empty codes are
 stored as null. Responses add `id` to these fields.
@@ -153,10 +158,17 @@ Both fields are required. `courseId` must identify an existing course and
 `learnerRef` must parse as a UUID. A course/learner pair must be unique. Responses
 contain `id`, `courseId`, and `learnerRef`. Optional list filters are combined
 with AND; results are ordered by ID. Submissions and work plans must be removed
-before deleting an enrollment.
+before deleting an enrollment. PUT cannot move an enrollment to another course
+while it has submissions or tasks; that returns 409 `Enrollment course cannot
+change while submissions or tasks exist`. Changing only `learnerRef` is
+allowed.
 
 `GET /enrollments/{id}/workload` requires inclusive `from` and `to` dates in
-`YYYY-MM-DD` format, with `from` on or before `to`. Results include every
+`YYYY-MM-DD` format, with `from` on or before `to`. The range may cover at
+most 366 days, counting both dates; a longer one returns 400 `range must not
+cover more than 366 days`. Both dates must be from `0001-01-01` through
+`9999-12-31`; any other returns 400 `dates must be from 0001-01-01 through
+9999-12-31`. Results include every
 Monday-to-Sunday week overlapping the requested dates; items are included only
 when their task target date or coursework deadline falls inside the requested
 range. Coursework timestamps are grouped by their UTC date. Submitted
@@ -174,7 +186,9 @@ week is null when all weekly scores are zero.
 
 `GET /api/enrollments/{id}/progress?from=2026-11-01&to=2026-11-30`
 returns a live report for one enrollment. Both dates are required in
-`YYYY-MM-DD` format, and the range includes both UTC calendar dates.
+`YYYY-MM-DD` format, and the range includes both UTC calendar dates. It may
+cover at most 366 days and must lie within `0001-01-01` through `9999-12-31`,
+the same limits as the workload analysis.
 
 - `enrollmentId`, `from`, and `to` identify the report.
 - `itemsDue` counts all coursework deadlines in the window.
@@ -205,12 +219,16 @@ POST/PUT body:
 All fields are required. `courseId` must be positive and identify an existing
 course. `kind` is `EXAM` or `ASSIGNMENT`. `title` must be nonblank and at most
 255 characters. `deadline` is an ISO-8601 instant; past deadlines are allowed
-for historical data. Estimated effort must be nonnegative; zero is allowed.
+for historical data. Estimated effort is from 0 through 10000 hours; zero is
+allowed. It is stored as a double, so about 15 significant digits are kept.
 Responses add `id`. List filters `courseId` and `kind` are optional and combine
 with AND. Results are ordered by deadline, then ID. An unknown `kind` in a body
 is a malformed body; an unknown `kind` query value is an invalid parameter.
-Submissions and tasks must be removed before deleting coursework. Creating
-coursework does not create submissions or tasks.
+Submissions and tasks must be removed before deleting coursework. PUT cannot
+move coursework to another course while it has submissions or tasks; that
+returns 409 `Coursework course cannot change while submissions or tasks
+exist`. The other fields can still be changed. Creating coursework does not
+create submissions or tasks.
 
 ### Submissions
 
@@ -303,6 +321,11 @@ existing enrollment. `rangeStart` must be strictly earlier than `rangeEnd`.
 replace. An optional `enrollmentId` filter limits the list. Results are ordered
 by range start, then ID. Tasks must be removed before deleting a work plan.
 
+A work plan that has tasks keeps the task rules true when it is replaced. PUT
+returns 409 `Work plan enrollment cannot change while tasks exist` if
+`enrollmentId` changes, and 409 `Work plan range must include its tasks'
+target dates` if the new range would leave a task's `targetDate` outside it.
+
 ### Tasks
 
 POST/PUT body:
@@ -313,8 +336,9 @@ POST/PUT body:
 
 All fields are required. IDs must be positive and identify an existing work
 plan, coursework item, and enrollment. `title` must be nonblank and at most 255
-characters. `targetDate` is a local date. Estimated hours must be nonnegative;
-zero is allowed. Responses add `id`.
+characters. `targetDate` is a local date. Estimated hours are from 0 through
+10000 and, like coursework effort, keep about 15 significant digits; zero is
+allowed. Responses add `id`.
 
 Three consistency rules return 409 when broken: the task's enrollment must own
 the work plan, the coursework must belong to the enrollment's course, and
@@ -424,7 +448,7 @@ A request is logged after it finishes, so a summary does not count itself.
 | 404 | Requested resource or validated parent record does not exist; unknown routes also return 404 |
 | 405 | HTTP method is unsupported for the route |
 | 406 | Requested response media type cannot be produced |
-| 409 | Duplicate pair, broken consistency rule, delete blocked by dependents, or other database integrity violation |
+| 409 | Duplicate pair, broken consistency rule, delete or update blocked by dependents, or other database integrity violation |
 | 415 | Request body media type is unsupported |
 | 500 | Unexpected server/database failure; not an expected validation outcome |
 
@@ -438,8 +462,11 @@ returns errors such as:
 Other handled errors have an empty `fieldErrors` object, for example
 `{"message":"Course not found","fieldErrors":{}}`. Malformed JSON uses
 `Malformed request body`; invalid parameter conversions use `Invalid value for
-<parameterName>`; database constraints use `Request conflicts with existing
-data`. Framework-generated errors such as 405/415 can also use a different body.
+<parameterName>`; a missing required query parameter uses `Missing required
+parameter <parameterName>`; database constraints use `Request conflicts with
+existing data`. These errors are written as JSON whatever the request's
+`Accept` header asks for. Framework-generated errors such as 405/415 can also
+use a different body.
 
 ## Example workflow and call order
 

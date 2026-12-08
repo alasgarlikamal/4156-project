@@ -1,10 +1,12 @@
 /*
     AI usage: Work plan CRUD: Grok 4.7, ~238K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.workplan;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,7 @@ public class WorkPlanService {
     /** Persistence for enrollments, used to resolve the owner. */
     private final EnrollmentRepository enrollmentRepository;
 
-    /** Persistence for tasks, used to guard deletes. */
+    /** Persistence for tasks, used to guard deletes and updates. */
     private final TaskRepository taskRepository;
 
     /**
@@ -55,7 +57,7 @@ public class WorkPlanService {
      */
     public WorkPlanResponse create(final WorkPlanRequest request) {
         WorkPlan workPlan = new WorkPlan();
-        apply(workPlan, request);
+        apply(workPlan, findEnrollment(request.enrollmentId()), request);
         workPlan.setCreatedAt(Instant.now());
         return WorkPlanResponse.from(workPlanRepository.save(workPlan));
     }
@@ -96,11 +98,30 @@ public class WorkPlanService {
      * @return the updated work plan
      * @throws NotFoundException if the work plan or enrollment does not
      *                           exist
+     * @throws ConflictException if the plan has tasks and the enrollment
+     *                           changes, or the new range leaves a task
+     *                           outside it
      */
     public WorkPlanResponse update(final Long id,
             final WorkPlanRequest request) {
         WorkPlan workPlan = findWorkPlan(id);
-        apply(workPlan, request);
+        Enrollment enrollment = findEnrollment(request.enrollmentId());
+        // A task's enrollment must own its plan and its target date must
+        // fall inside the plan, so the plan cannot move away from its tasks.
+        boolean enrollmentChanges = !Objects.equals(enrollment.getId(),
+                workPlan.getEnrollment().getId());
+        if (enrollmentChanges && taskRepository.existsByWorkPlanId(id)) {
+            throw new ConflictException(
+                    "Work plan enrollment cannot change while tasks exist");
+        }
+        if (taskRepository.existsByWorkPlanIdAndTargetDateBefore(id,
+                request.rangeStart())
+                || taskRepository.existsByWorkPlanIdAndTargetDateAfter(id,
+                        request.rangeEnd())) {
+            throw new ConflictException(
+                    "Work plan range must include its tasks' target dates");
+        }
+        apply(workPlan, enrollment, request);
         return WorkPlanResponse.from(workPlanRepository.save(workPlan));
     }
 
@@ -127,12 +148,13 @@ public class WorkPlanService {
                 () -> new NotFoundException("Work plan not found"));
     }
 
-    private void apply(final WorkPlan workPlan,
-            final WorkPlanRequest request) {
-        Enrollment enrollment = enrollmentRepository
-                .findById(request.enrollmentId())
-                .orElseThrow(
-                        () -> new NotFoundException("Enrollment not found"));
+    private Enrollment findEnrollment(final Long enrollmentId) {
+        return enrollmentRepository.findById(enrollmentId).orElseThrow(
+                () -> new NotFoundException("Enrollment not found"));
+    }
+
+    private static void apply(final WorkPlan workPlan,
+            final Enrollment enrollment, final WorkPlanRequest request) {
         workPlan.setEnrollment(enrollment);
         workPlan.setRangeStart(request.rangeStart());
         workPlan.setRangeEnd(request.rangeEnd());

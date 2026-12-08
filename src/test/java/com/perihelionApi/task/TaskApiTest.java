@@ -1,5 +1,8 @@
 /*
     AI usage: Task API Tests: Opus 5.5, ~142K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.task;
 
@@ -39,6 +42,9 @@ import com.perihelionApi.ApiTestSupport;
  * fit together. Each test builds that chain of rows over HTTP with
  * {@code createChain()}, so no test depends on another test, on the order
  * the tests run in, or on the rows already in the database.
+ *
+ * <p>Reuse: the tests repeat cases of {@link TaskServiceTest} and
+ * {@link TaskControllerTest} with the real service, repositories and SQLite.
  */
 @DisplayName("Tasks API")
 class TaskApiTest extends ApiTestSupport {
@@ -342,14 +348,33 @@ class TaskApiTest extends ApiTestSupport {
         assertStored(id, chain, title, IN_RANGE, DEFAULT_HOURS);
     }
 
-    /** Tests for POST /api/tasks, which plans a task in a work plan. */
+    /**
+     * Tests for POST /api/tasks, which plans a task in a work plan.
+     * <ul>
+     * <li>Body: P1 every field present (valid); P2 a required field left
+     *     out (invalid); P3 an extra id of an existing task (valid).</li>
+     * <li>workPlanId, courseworkId and enrollmentId, each: P4 an existing
+     *     record (valid); P5 unknown (invalid).</li>
+     * <li>Enrollment against the work plan: P6 the plan's own (valid); P7
+     *     another of the same course (invalid).</li>
+     * <li>Coursework against the enrollment: P8 in the enrollment's
+     *     course (valid); P9 in another course (invalid).</li>
+     * <li>title: P10 non-blank (valid); P11 blank (invalid).</li>
+     * <li>targetDate against the work plan's range: P12 inside; P13 the
+     *     first day; P14 the last day (all valid); P15 the day before the
+     *     first; P16 the day after the last (both invalid).</li>
+     * <li>estimatedWorkHours: P17 inside 0 to 10000; P18 10000, on the
+     *     upper limit (both valid); P19 10000.01, just above it; P20 1e400,
+     *     beyond the range of a double (both invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("POST /api/tasks")
     class Create {
 
         @Test
-        @DisplayName("valid request returns 201 with every field, and GET "
-                + "returns the same")
+        @DisplayName("P1 P4 P6 P8 P10 P12 P17: valid request returns 201 "
+                + "with every field, and GET returns the same")
         void validRequestReturns201() throws Exception {
             Chain chain = createChain();
             String title = unique("Task");
@@ -365,8 +390,8 @@ class TaskApiTest extends ApiTestSupport {
 
         @ParameterizedTest(name = "targetDate {0}")
         @ValueSource(strings = {"2026-11-01", "2026-11-30"})
-        @DisplayName("targetDate on the first or last day of the work plan "
-                + "returns 201")
+        @DisplayName("P13 P14: targetDate on the first or last day of the "
+                + "work plan returns 201")
         void targetDateOnRangeEndReturns201(final LocalDate targetDate)
                 throws Exception {
             // The two dates are RANGE_START and RANGE_END; both ends count
@@ -382,8 +407,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id of an existing task in the body is ignored: a new "
-                + "task is created and the existing one is unchanged")
+        @DisplayName("P3: id of an existing task in the body is ignored: a "
+                + "new task is created and the existing one is unchanged")
         void bodyIdCreatesNewTask() throws Exception {
             Chain chain = createChain();
             String title = unique("Task");
@@ -399,7 +424,7 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("blank title returns 400 naming title")
+        @DisplayName("P11: blank title returns 400 naming title")
         void blankTitleReturns400() throws Exception {
             Chain chain = createChain();
 
@@ -412,11 +437,63 @@ class TaskApiTest extends ApiTestSupport {
                             .value(MUST_NOT_BE_BLANK));
         }
 
+        @ParameterizedTest(name = "{0} left out")
+        @ValueSource(strings = {"workPlanId", "courseworkId", "enrollmentId",
+            "title", "targetDate", "estimatedWorkHours"})
+        @DisplayName("P2: required field left out returns 400 naming it")
+        void omittedFieldReturns400(final String field) throws Exception {
+            Map<String, String> fields = validFields(createChain());
+            fields.remove(field);
+
+            ResultActions result = postJson(PATH, toJson(fields));
+
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.fieldErrors." + field).exists());
+        }
+
+        // Finding AI-1 of the static analysis after run: hours had no
+        // upper limit, and a number beyond the range of a double made the
+        // stored task unreadable.
+        @Test
+        @DisplayName("P18: 10000 estimated hours returns 201")
+        void hoursOnTheLimitReturn201() throws Exception {
+            Chain chain = createChain();
+
+            ResultActions result = postJson(PATH,
+                    taskJsonWith("estimatedWorkHours", "10000", chain));
+
+            result.andExpect(status().isCreated());
+            getTask(idOf(result)).andExpect(status().isOk())
+                    .andExpect(hoursAre(10000));
+        }
+
+        @Test
+        @DisplayName("P19 P20 L3: more than 10000 estimated hours returns "
+                + "400 and stores nothing")
+        void hoursOverTheLimitReturn400() throws Exception {
+            Chain chain = createChain();
+
+            for (String hours : new String[] {"10000.01", "1e400"}) {
+                postJson(PATH,
+                        taskJsonWith("estimatedWorkHours", hours, chain))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value(VALIDATION_FAILED))
+                        .andExpect(jsonPath(
+                                "$.fieldErrors.estimatedWorkHours")
+                                .value("must be less than or equal to 10000.0"));
+            }
+            listBy("workPlanId", chain.workPlanId())
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+        }
+
         @ParameterizedTest(name = "unknown {0}")
         @CsvSource({"workPlanId, " + WORK_PLAN_NOT_FOUND,
             "courseworkId, " + COURSEWORK_NOT_FOUND,
             "enrollmentId, " + ENROLLMENT_NOT_FOUND})
-        @DisplayName("id that does not exist returns 404 naming what is "
+        @DisplayName("P5: id that does not exist returns 404 naming what is "
                 + "missing")
         void unknownReferenceReturns404(final String field,
                 final String message) throws Exception {
@@ -431,8 +508,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("enrollment other than the work plan's, in the same "
-                + "course, returns 409")
+        @DisplayName("P7: enrollment other than the work plan's, in the "
+                + "same course, returns 409")
         void enrollmentMismatchReturns409() throws Exception {
             Chain chain = createChain();
             long other = createEnrollment(chain.courseId());
@@ -447,7 +524,7 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("coursework from another course returns 409")
+        @DisplayName("P9: coursework from another course returns 409")
         void courseworkFromOtherCourseReturns409() throws Exception {
             Chain chain = createChain();
             long otherWork = createCoursework(createCourse());
@@ -462,8 +539,8 @@ class TaskApiTest extends ApiTestSupport {
 
         @ParameterizedTest(name = "targetDate {0}")
         @ValueSource(strings = {"2026-10-31", "2026-12-01"})
-        @DisplayName("targetDate one day outside the work plan's range "
-                + "returns 409")
+        @DisplayName("P15 P16: targetDate one day outside the work plan's "
+                + "range returns 409")
         void targetDateOutsideRangeReturns409(final LocalDate targetDate)
                 throws Exception {
             // The dates are the day before RANGE_START and the day after
@@ -478,13 +555,22 @@ class TaskApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for GET /api/tasks, with and without filters. */
+    /**
+     * Tests for GET /api/tasks and its filters.
+     * <ul>
+     * <li>Each of the three filters: L1 left out; L2 a record with tasks;
+     *     L3 a record with none (all valid); L4 not a number (invalid).</li>
+     * <li>Filters sent together: L5 one; L6 all three (all valid).</li>
+     * <li>Tasks that match: L7 one (valid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/tasks")
     class ListTasks {
 
         @Test
-        @DisplayName("workPlanId filter returns only that work plan's tasks")
+        @DisplayName("L1 L2 L5 L7: workPlanId filter returns only that work "
+                + "plan's tasks")
         void workPlanIdFilterReturnsOnlyThatPlan() throws Exception {
             // Both plans belong to the same enrollment, so only the work
             // plan tells the two tasks apart.
@@ -506,8 +592,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("enrollmentId, workPlanId and courseworkId together "
-                + "must all match")
+        @DisplayName("L2 L6 L7: enrollmentId, workPlanId and courseworkId "
+                + "together must all match")
         void allFiltersAreCombinedWithAnd() throws Exception {
             Chain chain = createChain();
             long otherPlan =
@@ -541,15 +627,33 @@ class TaskApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$[*].id",
                             not(hasItem(jsonInt(wrongLearner)))));
         }
+
+        @Test
+        @DisplayName("L4: filter that is not a number returns 400 naming "
+                + "it")
+        void invalidFilterReturns400() throws Exception {
+            ResultActions result =
+                    mvc().perform(get(PATH).param("workPlanId", "abc"));
+
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Invalid value for workPlanId"));
+        }
     }
 
-    /** Tests for GET /api/tasks/{id}, which reads one task. */
+    /**
+     * Tests for GET /api/tasks/{id}, which reads one task.
+     * <ul>
+     * <li>id: G1 existing (valid); G2 unknown; G3 not a number (both
+     *     invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/tasks/{id}")
     class GetById {
 
         @Test
-        @DisplayName("existing task returns 200 with its fields")
+        @DisplayName("G1: existing task returns 200 with its fields")
         void existingTaskReturns200() throws Exception {
             Chain chain = createChain();
             String title = unique("Task");
@@ -564,8 +668,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that does not exist returns 404 with the standard "
-                + "JSON error body")
+        @DisplayName("G2: id that does not exist returns 404 with the "
+                + "standard JSON error body")
         void unknownIdReturns404() throws Exception {
             ResultActions result = getTask(UNKNOWN_ID);
 
@@ -577,7 +681,7 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that is not a number returns 400")
+        @DisplayName("G3: id that is not a number returns 400")
         void invalidIdReturns400() throws Exception {
             ResultActions result = mvc().perform(get(PATH + "/abc"));
 
@@ -586,14 +690,29 @@ class TaskApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for PUT /api/tasks/{id}, which replaces every field. */
+    /**
+     * Tests for PUT /api/tasks/{id}, which replaces every field.
+     * <ul>
+     * <li>id: U1 existing (valid); U2 unknown (invalid).</li>
+     * <li>Body: U3 every field valid and changed (valid); U4 a blank title
+     *     (invalid).</li>
+     * <li>workPlanId, courseworkId and enrollmentId, each: U5 an existing
+     *     record (valid); U6 unknown (invalid).</li>
+     * <li>Enrollment against the work plan: U7 the plan's own (valid); U8
+     *     another (invalid).</li>
+     * <li>Coursework against the enrollment: U9 in the enrollment's
+     *     course (valid); U10 in another course (invalid).</li>
+     * <li>targetDate against the work plan's range: U11 the last day
+     *     (valid); U12 the day after the last (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("PUT /api/tasks/{id}")
     class Update {
 
         @Test
-        @DisplayName("valid request returns 200, replaces every field and "
-                + "keeps the id")
+        @DisplayName("U1 U3 U5 U7 U9 U11: valid request returns 200, "
+                + "replaces every field and keeps the id")
         void validRequestReplacesEveryField() throws Exception {
             Chain chain = createChain();
             long id = createTask(chain, unique("Task"));
@@ -610,7 +729,7 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown task returns 404")
+        @DisplayName("U2: unknown task returns 404")
         void unknownTaskReturns404() throws Exception {
             String body = taskJson(createChain(), unique("Task"), IN_RANGE,
                     "2");
@@ -625,8 +744,8 @@ class TaskApiTest extends ApiTestSupport {
         @CsvSource({"workPlanId, " + WORK_PLAN_NOT_FOUND,
             "courseworkId, " + COURSEWORK_NOT_FOUND,
             "enrollmentId, " + ENROLLMENT_NOT_FOUND})
-        @DisplayName("id that does not exist returns 404 naming what is "
-                + "missing and changes nothing")
+        @DisplayName("U1 U6: id that does not exist returns 404 naming what "
+                + "is missing and changes nothing")
         void unknownReferenceReturns404(final String field,
                 final String message) throws Exception {
             Chain chain = createChain();
@@ -643,8 +762,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("enrollment other than the work plan's returns 409 and "
-                + "changes nothing")
+        @DisplayName("U1 U8: enrollment other than the work plan's returns "
+                + "409 and changes nothing")
         void enrollmentMismatchReturns409() throws Exception {
             Chain chain = createChain();
             String title = unique("Task");
@@ -662,8 +781,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("coursework from another course returns 409 and "
-                + "changes nothing")
+        @DisplayName("U1 U10: coursework from another course returns 409 "
+                + "and changes nothing")
         void courseworkFromOtherCourseReturns409() throws Exception {
             Chain chain = createChain();
             String title = unique("Task");
@@ -680,8 +799,8 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("targetDate one day after the work plan's range "
-                + "returns 409 and changes nothing")
+        @DisplayName("U1 U12: targetDate one day after the work plan's "
+                + "range returns 409 and changes nothing")
         void targetDateOutsideRangeReturns409() throws Exception {
             Chain chain = createChain();
             String title = unique("Task");
@@ -695,15 +814,38 @@ class TaskApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(OUT_OF_RANGE));
             assertUnchanged(id, chain, title);
         }
+
+        @Test
+        @DisplayName("U1 U4: blank title returns 400 naming title and "
+                + "changes nothing")
+        void blankTitleReturns400() throws Exception {
+            Chain chain = createChain();
+            String title = unique("Task");
+            long id = createTask(chain, title);
+
+            ResultActions result = putJson(pathOf(id),
+                    taskJsonWith("title", "\"   \"", chain));
+
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.fieldErrors.title")
+                            .value(MUST_NOT_BE_BLANK));
+            assertUnchanged(id, chain, title);
+        }
     }
 
-    /** Tests for DELETE /api/tasks/{id}. */
+    /**
+     * Tests for DELETE /api/tasks/{id}.
+     * <ul>
+     * <li>id: D1 existing (valid); D2 unknown (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("DELETE /api/tasks/{id}")
     class Delete {
 
         @Test
-        @DisplayName("existing task returns 204, then GET returns 404")
+        @DisplayName("D1: existing task returns 204, then GET returns 404")
         void existingTaskReturns204() throws Exception {
             long id = createTask(createChain(), IN_RANGE);
 
@@ -715,7 +857,7 @@ class TaskApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown task returns 404")
+        @DisplayName("D2: unknown task returns 404")
         void unknownTaskReturns404() throws Exception {
             ResultActions result = mvc().perform(delete(pathOf(UNKNOWN_ID)));
 

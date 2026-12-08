@@ -1,5 +1,6 @@
 /*
     AI usage: Task tests: Grok 4.7, ~238K tokens
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.task;
 
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -32,7 +34,32 @@ import com.perihelionApi.enrollment.EnrollmentRepository;
 import com.perihelionApi.workplan.WorkPlan;
 import com.perihelionApi.workplan.WorkPlanRepository;
 
+/**
+ * Unit tests for {@link TaskService}; together they are its class test.
+ * The four repositories are Mockito mocks.
+ *
+ * <p>Equivalence partitions, by input. Each test names the ones it covers.
+ * <ul>
+ * <li>Work plan id, on create: C1 existing (valid); C2 unknown (invalid).</li>
+ * <li>Coursework id, on create: C3 existing (valid); C4 unknown (invalid).</li>
+ * <li>Enrollment id, on create: C5 existing (valid); C6 unknown (invalid).</li>
+ * <li>Enrollment against the work plan, on create: C7 the plan's own
+ *     (valid); C8 another (invalid).</li>
+ * <li>Coursework against the enrollment, on create: C9 in the enrollment's
+ *     course (valid); C10 in another course (invalid).</li>
+ * <li>Target date against the plan's range, on create: C11 inside; C12 on
+ *     the first day; C13 on the last day (all valid); C14 the day before
+ *     the first; C15 the day after the last (both invalid).</li>
+ * <li>Task id, on get: G1 existing (valid); G2 unknown (invalid).</li>
+ * <li>Each of the three filters, on list: L1 an id; L2 null (all valid).</li>
+ * <li>Task id, on update: U1 existing (valid); U2 unknown (invalid).</li>
+ * <li>Request, on update: U3 passes the checks of create (valid); U4 fails
+ *     one of them (invalid).</li>
+ * <li>Task id, on delete: D1 existing (valid); D2 unknown (invalid).</li>
+ * </ul>
+ */
 @ExtendWith(MockitoExtension.class)
+@DisplayName("TaskService")
 class TaskServiceTest {
 
     @Mock
@@ -86,6 +113,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C1 C3 C5 C7 C9 C11: create stores every field and returns the task")
     void createPersistsFieldsAndMapsResponse() {
         stubReferences();
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> {
@@ -104,6 +132,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C2: create with an unknown work plan is rejected")
     void createRejectsMissingWorkPlan() {
         when(workPlanRepository.findById(10L)).thenReturn(Optional.empty());
 
@@ -115,6 +144,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C1 C4: create with unknown coursework is rejected")
     void createRejectsMissingCoursework() {
         when(workPlanRepository.findById(10L)).thenReturn(Optional.of(workPlan));
         when(courseworkRepository.findById(20L)).thenReturn(Optional.empty());
@@ -127,6 +157,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C1 C3 C6: create with an unknown enrollment is rejected")
     void createRejectsMissingEnrollment() {
         when(workPlanRepository.findById(10L)).thenReturn(Optional.of(workPlan));
         when(courseworkRepository.findById(20L)).thenReturn(Optional.of(coursework));
@@ -140,6 +171,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C8: create with an enrollment other than the work plan's is rejected")
     void createRejectsEnrollmentThatDoesNotOwnWorkPlan() {
         Enrollment otherEnrollment = new Enrollment();
         otherEnrollment.setId(99L);
@@ -156,6 +188,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C7 C10: create with coursework from another course is rejected")
     void createRejectsCourseworkFromAnotherCourse() {
         Course otherCourse = new Course();
         otherCourse.setId(2L);
@@ -170,6 +203,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C14: create with a target date the day before the range is rejected")
     void createRejectsTargetDateBeforeRange() {
         stubReferences();
         TaskRequest early = new TaskRequest(10L, 20L, 30L, "Early",
@@ -183,6 +217,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C15: create with a target date the day after the range is rejected")
     void createRejectsTargetDateAfterRange() {
         stubReferences();
         TaskRequest late = new TaskRequest(10L, 20L, 30L, "Late",
@@ -193,6 +228,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("C12 C13: create accepts the first and the last day of the range")
     void createAcceptsTargetDateOnRangeBoundaries() {
         stubReferences();
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -206,6 +242,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("G1: get returns the stored task")
     void getReturnsMappedTask() {
         when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
 
@@ -213,6 +250,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("G2: get of an unknown task is rejected")
     void getRejectsMissingTask() {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> taskService.get(99L));
@@ -220,6 +258,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("L1 L2: list passes two ids and a null filter to the repository")
     void listDelegatesFiltersToRepository() {
         when(taskRepository.search(30L, null, 20L)).thenReturn(List.of(task));
 
@@ -227,6 +266,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("U1 U3: update replaces the fields and keeps the id")
     void updateReplacesFieldsAndPreservesId() {
         when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
         stubReferences();
@@ -241,6 +281,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("U2: update of an unknown task is rejected")
     void updateRejectsMissingTaskWithoutResolvingReferences() {
         assertThrows(NotFoundException.class, () -> taskService.update(99L, request));
         verify(workPlanRepository, never()).findById(any());
@@ -248,6 +289,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("U1 U4: update with a target date after the range is rejected")
     void updateLeavesTaskUnchangedWhenRuleFails() {
         when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
         stubReferences();
@@ -262,6 +304,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("D1: delete removes the task")
     void deleteRemovesExistingTask() {
         when(taskRepository.existsById(1L)).thenReturn(true);
 
@@ -271,6 +314,7 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("D2: delete of an unknown task is rejected")
     void deleteRejectsMissingTask() {
         when(taskRepository.existsById(99L)).thenReturn(false);
 

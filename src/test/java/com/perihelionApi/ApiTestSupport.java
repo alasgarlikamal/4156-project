@@ -1,5 +1,6 @@
 /*
     AI usage: API Test Support: Opus 5.5, ~95K tokens
+    AI usage: Test documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi;
 
@@ -30,6 +31,9 @@ import com.jayway.jsonpath.JsonPath;
  * the other tests share, so the rows they create never change the counts
  * another test class checks. The helpers below create test data over HTTP,
  * the same way a client would.
+ *
+ * <p>Reuse: an API test sends the requests of the matching controller and
+ * service unit tests to the real service, repositories and SQLite.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

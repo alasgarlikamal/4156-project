@@ -1,5 +1,8 @@
 /*
     AI usage: Enrollment API Tests: Opus 5.5, ~117K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.enrollment;
 
@@ -18,6 +21,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.perihelionApi.ApiTestSupport;
@@ -29,6 +34,10 @@ import com.perihelionApi.ApiTestSupport;
  * <p>Each test creates its own courses, learners and enrollments over HTTP,
  * so no test depends on another test, on the order the tests run in, or on
  * the rows already in the database.
+ *
+ * <p>Most tests repeat a case of {@link EnrollmentServiceTest} or
+ * {@link EnrollmentControllerTest} with the real service, repositories and
+ * SQLite.
  */
 @DisplayName("Enrollments API")
 class EnrollmentApiTest extends ApiTestSupport {
@@ -56,6 +65,10 @@ class EnrollmentApiTest extends ApiTestSupport {
 
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
+
+    /** Message when dependents hold an enrollment in its course. */
+    private static final String COURSE_LOCKED = "Enrollment course cannot "
+            + "change while submissions or tasks exist";
 
     /** The only message a {@code @NotNull} field can give. */
     private static final String MUST_NOT_BE_NULL = "must not be null";
@@ -112,14 +125,24 @@ class EnrollmentApiTest extends ApiTestSupport {
                         .value(learner.toString()));
     }
 
-    /** Tests for POST /api/enrollments, which enrolls a learner. */
+    /**
+     * Tests for POST /api/enrollments, which enrolls a learner.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>courseId: C1 a stored course (valid); C2 unknown (invalid).</li>
+     * <li>learnerRef: R1 a UUID (valid); R2 missing (invalid).</li>
+     * <li>Course and learner pair: P1 not enrolled yet (valid); P2 already
+     *     enrolled (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("POST /api/enrollments")
     class Create {
 
         @Test
-        @DisplayName("valid request returns 201 with id, courseId and "
-                + "learnerRef")
+        @DisplayName("C1 R1 P1: valid request returns 201 with id, "
+                + "courseId and learnerRef")
         void validRequestReturns201() throws Exception {
             long courseId = createCourse();
             UUID learner = UUID.randomUUID();
@@ -136,7 +159,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("missing learnerRef returns 400 naming that field")
+        @DisplayName("R2: missing learnerRef returns 400 naming that field")
         void missingLearnerRefReturns400() throws Exception {
             String body = "{\"courseId\": " + createCourse() + "}";
 
@@ -149,7 +172,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404")
+        @DisplayName("C2: unknown course returns 404")
         void unknownCourseReturns404() throws Exception {
             String body = enrollmentJson(UNKNOWN_ID, UUID.randomUUID());
 
@@ -160,7 +183,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("same course and learner twice returns 409")
+        @DisplayName("P2: same course and learner twice returns 409")
         void duplicateReturns409() throws Exception {
             long courseId = createCourse();
             UUID learner = UUID.randomUUID();
@@ -174,13 +197,24 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for GET /api/enrollments, with and without filters. */
+    /**
+     * Tests for GET /api/enrollments, with and without filters.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>courseId filter: F1 not sent; F2 a course id (all valid).</li>
+     * <li>learnerRef filter: L1 not sent; L2 a UUID (all valid).</li>
+     * <li>Stored enrollment, against the filters: S1 matches all; S2 is in
+     *     another course; S3 belongs to another learner (all valid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/enrollments")
     class ListEnrollments {
 
         @Test
-        @DisplayName("courseId filter returns only that course's enrollments")
+        @DisplayName("F2 L1 S1 S2: courseId filter returns only that "
+                + "course's enrollments")
         void courseIdFilterReturnsOnlyThatCourse() throws Exception {
             long courseA = createCourse();
             long courseB = createCourse();
@@ -199,7 +233,27 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("courseId and learnerRef together must both match")
+        @DisplayName("F1 L2 S1 S3: learnerRef filter returns only that "
+                + "learner's enrollments")
+        void learnerRefFilterReturnsOnlyThatLearner() throws Exception {
+            UUID learner = UUID.randomUUID();
+            long mine = createEnrollment(createCourse(), learner);
+            long other = createEnrollment(createCourse());
+
+            ResultActions result = mvc().perform(get(PATH)
+                    .param("learnerRef", learner.toString()));
+
+            result.andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].id", hasItem(jsonInt(mine))))
+                    .andExpect(jsonPath("$[*].id",
+                            not(hasItem(jsonInt(other)))))
+                    .andExpect(jsonPath("$[*].learnerRef",
+                            everyItem(is(learner.toString()))));
+        }
+
+        @Test
+        @DisplayName("F2 L2 S1 S2 S3: courseId and learnerRef together "
+                + "must both match")
         void bothFiltersAreCombinedWithAnd() throws Exception {
             UUID learner = UUID.randomUUID();
             long course = createCourse();
@@ -220,13 +274,21 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for GET /api/enrollments/{id}, which reads one enrollment. */
+    /**
+     * Tests for GET /api/enrollments/{id}, which reads one enrollment.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: G1 stored (valid); G2 unknown; G3 not a number; G4 zero or
+     *     negative (all invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/enrollments/{id}")
     class GetById {
 
         @Test
-        @DisplayName("existing enrollment returns 200 with its fields")
+        @DisplayName("G1: existing enrollment returns 200 with its fields")
         void existingEnrollmentReturns200() throws Exception {
             long courseId = createCourse();
             UUID learner = UUID.randomUUID();
@@ -242,7 +304,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that does not exist returns 404")
+        @DisplayName("G2: id that does not exist returns 404")
         void unknownIdReturns404() throws Exception {
             ResultActions result = getEnrollment(UNKNOWN_ID);
 
@@ -252,7 +314,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that is not a number returns 400")
+        @DisplayName("G3: id that is not a number returns 400")
         void invalidIdReturns400() throws Exception {
             ResultActions result = mvc().perform(get(PATH + "/abc"));
 
@@ -260,15 +322,41 @@ class EnrollmentApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message")
                             .value("Invalid value for id"));
         }
+
+        @ParameterizedTest(name = "id {0}")
+        @ValueSource(longs = {0, -1})
+        @DisplayName("G4: zero and negative ids return 404")
+        void idBelowTheFirstReturns404(final long id) throws Exception {
+            ResultActions result = getEnrollment(id);
+
+            result.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message")
+                            .value(ENROLLMENT_NOT_FOUND));
+        }
     }
 
-    /** Tests for PUT /api/enrollments/{id}, which replaces both fields. */
+    /**
+     * Tests for PUT /api/enrollments/{id}, which replaces both fields.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: U1 stored (valid); U2 unknown (invalid).</li>
+     * <li>Body courseId: K1 a stored course (valid); K2 unknown (invalid).</li>
+     * <li>Course and learner pair in the body: Q1 held by no enrollment
+     *     (valid); Q2 the pair this enrollment already has (valid); Q3 held
+     *     by another enrollment (invalid).</li>
+     * <li>Course change: M1 changed, no dependents (valid); M2 changed, with
+     *     a submission (invalid); M3 changed, with a task (invalid); M4 kept,
+     *     with a submission (valid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("PUT /api/enrollments/{id}")
     class Update {
 
         @Test
-        @DisplayName("moving to another course returns 200 and is stored")
+        @DisplayName("U1 K1 Q1 M1: moving to another course returns 200 "
+                + "and is stored")
         void moveToAnotherCourseReturns200() throws Exception {
             UUID learner = UUID.randomUUID();
             long id = createEnrollment(createCourse(), learner);
@@ -286,7 +374,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown enrollment returns 404")
+        @DisplayName("U2: unknown enrollment returns 404")
         void unknownEnrollmentReturns404() throws Exception {
             String body = enrollmentJson(createCourse(), UUID.randomUUID());
 
@@ -298,7 +386,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404 and changes nothing")
+        @DisplayName("K2: unknown course returns 404 and changes nothing")
         void unknownCourseReturns404() throws Exception {
             long courseId = createCourse();
             UUID learner = UUID.randomUUID();
@@ -313,8 +401,8 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("moving to a course the learner is already in returns "
-                + "409 and changes nothing")
+        @DisplayName("Q3: moving to a course the learner is already in "
+                + "returns 409 and changes nothing")
         void duplicateReturns409() throws Exception {
             UUID learner = UUID.randomUUID();
             long takenCourse = createCourse();
@@ -329,15 +417,102 @@ class EnrollmentApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(DUPLICATE));
             assertStored(id, courseId, learner);
         }
+
+        @Test
+        @DisplayName("Q2: the same course and learner sent again returns 200")
+        void unchangedValuesReturn200() throws Exception {
+            long courseId = createCourse();
+            UUID learner = UUID.randomUUID();
+            long id = createEnrollment(courseId, learner);
+
+            ResultActions result =
+                    putJson(pathOf(id), enrollmentJson(courseId, learner));
+
+            result.andExpect(status().isOk());
+            assertStored(id, courseId, learner);
+        }
     }
 
-    /** Tests for DELETE /api/enrollments/{id}. */
+    /**
+     * Tests for PUT on an enrollment that other records depend on, static
+     * analysis finding AI-1: the enrollment could move to another course
+     * while its submissions and tasks still pointed at coursework of the old
+     * one.
+     */
+    @Nested
+    @DisplayName("PUT /api/enrollments/{id} with dependents")
+    class UpdateWithDependents {
+
+        @Test
+        @DisplayName("M2: course change with a submission returns 409 and "
+                + "changes nothing")
+        void courseChangeWithSubmissionReturns409() throws Exception {
+            UUID learner = UUID.randomUUID();
+            long courseId = createCourse();
+            long id = createEnrollment(courseId, learner);
+            createSubmission(id, createCoursework(courseId));
+
+            ResultActions result = putJson(pathOf(id),
+                    enrollmentJson(createCourse(), learner));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, learner);
+        }
+
+        @Test
+        @DisplayName("M3: course change with a task returns 409 and "
+                + "changes nothing")
+        void courseChangeWithTaskReturns409() throws Exception {
+            UUID learner = UUID.randomUUID();
+            long courseId = createCourse();
+            long id = createEnrollment(courseId, learner);
+            LocalDate day = LocalDate.of(2026, 11, 2);
+            long planId = createWorkPlan(id, day, day.plusDays(6));
+            createTask(planId, createCoursework(courseId), id, day);
+
+            ResultActions result = putJson(pathOf(id),
+                    enrollmentJson(createCourse(), learner));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, learner);
+        }
+
+        @Test
+        @DisplayName("M4: learner change in the same course returns 200 "
+                + "even with a submission")
+        void learnerChangeWithSubmissionReturns200() throws Exception {
+            long courseId = createCourse();
+            long id = createEnrollment(courseId);
+            createSubmission(id, createCoursework(courseId));
+            UUID newLearner = UUID.randomUUID();
+
+            ResultActions result =
+                    putJson(pathOf(id), enrollmentJson(courseId, newLearner));
+
+            result.andExpect(status().isOk());
+            assertStored(id, courseId, newLearner);
+        }
+    }
+
+    /**
+     * Tests for DELETE /api/enrollments/{id}.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: X1 stored (valid); X2 unknown (invalid).</li>
+     * <li>Records that depend on the enrollment: N1 none (valid); N2 a
+     *     submission (invalid); N3 a work plan (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("DELETE /api/enrollments/{id}")
     class Delete {
 
         @Test
-        @DisplayName("existing enrollment returns 204, then GET returns 404")
+        @DisplayName("X1 N1: existing enrollment returns 204, then GET "
+                + "returns 404")
         void existingEnrollmentReturns204() throws Exception {
             long id = createEnrollment(createCourse());
 
@@ -348,7 +523,7 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown enrollment returns 404")
+        @DisplayName("X2: unknown enrollment returns 404")
         void unknownEnrollmentReturns404() throws Exception {
             ResultActions result = mvc().perform(delete(pathOf(UNKNOWN_ID)));
 
@@ -358,7 +533,8 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("enrollment with a submission returns 409 and is kept")
+        @DisplayName("N2: enrollment with a submission returns 409 and is "
+                + "kept")
         void withSubmissionReturns409() throws Exception {
             long courseId = createCourse();
             UUID learner = UUID.randomUUID();
@@ -373,7 +549,8 @@ class EnrollmentApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("enrollment with a work plan returns 409 and is kept")
+        @DisplayName("N3: enrollment with a work plan returns 409 and is "
+                + "kept")
         void withWorkPlanReturns409() throws Exception {
             long courseId = createCourse();
             UUID learner = UUID.randomUUID();

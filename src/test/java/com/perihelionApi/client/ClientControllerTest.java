@@ -1,5 +1,6 @@
 /*
     AI usage: Client request tracking tests: Opus 5.5, ~180K tokens
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.client;
 
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,8 +25,22 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.perihelionApi.common.GlobalExceptionHandler;
 
+/**
+ * Unit tests for the two handlers of {@link ClientController},
+ * {@code requests} and {@code summary}, and their request validation. The
+ * {@link ClientRequestService} is a Mockito mock.
+ *
+ * <p>Equivalence partitions, by input. Each test names the ones it covers.
+ * <ul>
+ * <li>X-Client-Id header: H1 a UUID in lower case; H2 a UUID in upper case
+ *     (both valid); H3 absent; H4 blank; H5 not a UUID (all invalid).</li>
+ * <li>limit, of {@code requests}: L1 absent; L2 a whole number (both
+ *     valid); L3 not a number (invalid).</li>
+ * </ul>
+ */
 @WebMvcTest(ClientController.class)
 @Import(GlobalExceptionHandler.class)
+@DisplayName("ClientController")
 class ClientControllerTest {
 
     private static final String CLIENT_ID =
@@ -38,6 +54,8 @@ class ClientControllerTest {
     private ClientRequestService requestService;
 
     @Test
+    @DisplayName("H1 L1: requests without a limit asks the service for "
+            + "50 entries")
     void requestsReturnsCallerLog() throws Exception {
         when(requestService.recent(CLIENT_ID, 50)).thenReturn(List.of(
                 new ClientRequestResponse(7L, "GET", "/api/courses", 200,
@@ -53,6 +71,7 @@ class ClientControllerTest {
     }
 
     @Test
+    @DisplayName("H2 L2: requests passes on limit 5 and the id in lower case")
     void requestsPassesLimitAndNormalizesHeader() throws Exception {
         when(requestService.recent(CLIENT_ID, 5)).thenReturn(List.of());
 
@@ -65,6 +84,7 @@ class ClientControllerTest {
     }
 
     @Test
+    @DisplayName("H1: summary returns the caller's totals from the service")
     void summaryReturnsTotals() throws Exception {
         when(requestService.summary(CLIENT_ID)).thenReturn(
                 new ClientSummaryResponse(CLIENT_ID, 4, 3, NOW, NOW));
@@ -78,6 +98,7 @@ class ClientControllerTest {
     }
 
     @Test
+    @DisplayName("H3: summary without the header returns 400")
     void missingHeaderReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/clients/me/summary"))
                 .andExpect(status().isBadRequest())
@@ -88,6 +109,7 @@ class ClientControllerTest {
     }
 
     @Test
+    @DisplayName("H5: requests with a header that is not a UUID returns 400")
     void malformedHeaderReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/clients/me/requests")
                         .header("X-Client-Id", "abc"))
@@ -99,6 +121,8 @@ class ClientControllerTest {
     }
 
     @Test
+    @DisplayName("H1 L3: requests with a limit that is not a number "
+            + "returns 400")
     void nonNumericLimitReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/clients/me/requests")
                         .param("limit", "lots")
@@ -106,5 +130,17 @@ class ClientControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message")
                         .value("Invalid value for limit"));
+    }
+
+    @Test
+    @DisplayName("H4: requests with a blank header returns 400")
+    void blankHeaderReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/clients/me/requests")
+                        .header("X-Client-Id", " "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("X-Client-Id header is required"));
+
+        verifyNoInteractions(requestService);
     }
 }

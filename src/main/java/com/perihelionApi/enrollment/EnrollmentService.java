@@ -1,9 +1,11 @@
 /*
     AI usage: Course and Enrollment CRUD: Grok 4.7, ~111K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.enrollment;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -14,6 +16,7 @@ import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.course.Course;
 import com.perihelionApi.course.CourseRepository;
 import com.perihelionApi.submission.SubmissionRepository;
+import com.perihelionApi.task.TaskRepository;
 import com.perihelionApi.workplan.WorkPlanRepository;
 
 /**
@@ -29,8 +32,11 @@ public class EnrollmentService {
     /** Persistence for courses, used to resolve the enrolled course. */
     private final CourseRepository courseRepository;
 
-    /** Persistence for submissions, used to guard deletes. */
+    /** Persistence for submissions, used to guard deletes and updates. */
     private final SubmissionRepository submissionRepository;
+
+    /** Persistence for tasks, used to guard deletes and updates. */
+    private final TaskRepository taskRepository;
 
     /** Persistence for work plans, used to guard deletes. */
     private final WorkPlanRepository workPlanRepository;
@@ -42,15 +48,18 @@ public class EnrollmentService {
      * @param courseRepository     the course repository
      * @param submissionRepository the submission repository
      * @param workPlanRepository   the work plan repository
+     * @param taskRepository       the task repository
      */
     public EnrollmentService(final EnrollmentRepository enrollmentRepository,
             final CourseRepository courseRepository,
             final SubmissionRepository submissionRepository,
-            final WorkPlanRepository workPlanRepository) {
+            final WorkPlanRepository workPlanRepository,
+            final TaskRepository taskRepository) {
         this.enrollmentRepository = enrollmentRepository;
         this.courseRepository = courseRepository;
         this.submissionRepository = submissionRepository;
         this.workPlanRepository = workPlanRepository;
+        this.taskRepository = taskRepository;
     }
 
     /**
@@ -122,7 +131,8 @@ public class EnrollmentService {
      * @return the updated enrollment
      * @throws NotFoundException if the enrollment or course does not exist
      * @throws ConflictException if another enrollment already pairs the
-     *                           learner with the course
+     *                           learner with the course, or the course
+     *                           changes while submissions or tasks exist
      */
     public EnrollmentResponse update(final Long id,
             final EnrollmentRequest request) {
@@ -134,6 +144,15 @@ public class EnrollmentService {
             throw new ConflictException(
                     "An enrollment already exists for this course and learner");
         }
+        // Submissions and tasks point at coursework of the current course,
+        // so moving the enrollment would break their consistency rules.
+        boolean courseChanges = !Objects.equals(course.getId(),
+                enrollment.getCourse().getId());
+        if (courseChanges && (submissionRepository.existsByEnrollmentId(id)
+                || taskRepository.existsByEnrollmentId(id))) {
+            throw new ConflictException("Enrollment course cannot change "
+                    + "while submissions or tasks exist");
+        }
         enrollment.setCourse(course);
         enrollment.setLearnerRef(learnerRef);
         return EnrollmentResponse.from(enrollmentRepository.save(enrollment));
@@ -144,8 +163,8 @@ public class EnrollmentService {
      *
      * @param id the enrollment id
      * @throws NotFoundException if no enrollment has the given id
-     * @throws ConflictException if the enrollment has submissions or work
-     *                           plans
+     * @throws ConflictException if the enrollment has submissions, work
+     *                           plans or tasks
      */
     public void delete(final Long id) {
         if (!enrollmentRepository.existsById(id)) {
@@ -158,6 +177,10 @@ public class EnrollmentService {
         if (workPlanRepository.existsByEnrollmentId(id)) {
             throw new ConflictException(
                     "Enrollment cannot be deleted while work plans exist");
+        }
+        if (taskRepository.existsByEnrollmentId(id)) {
+            throw new ConflictException(
+                    "Enrollment cannot be deleted while tasks exist");
         }
         enrollmentRepository.deleteById(id);
     }

@@ -1,5 +1,8 @@
 /*
     AI usage: Coursework API Tests: Opus 5.5, ~126K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.coursework;
 
@@ -33,6 +36,9 @@ import com.perihelionApi.ApiTestSupport;
  * enrollment, submission, work plan or task it needs, so no test depends on
  * another test, on the order the tests run in, or on the rows already in
  * the database.
+ *
+ * <p>Reuse: the tests repeat cases of {@link CourseworkControllerTest} and
+ * {@link CourseworkServiceTest} with the real service, repositories and SQLite.
  */
 @DisplayName("Coursework API")
 class CourseworkApiTest extends ApiTestSupport {
@@ -57,8 +63,19 @@ class CourseworkApiTest extends ApiTestSupport {
     /** Error message for a bean-validation failure. */
     private static final String VALIDATION_FAILED = "Validation failed";
 
+    /** Field error for more than 10000 effort hours. */
+    private static final String EFFORT_TOO_LARGE =
+            "must be less than or equal to 10000.0";
+
+    /** Message when dependents hold coursework in its course. */
+    private static final String COURSE_LOCKED = "Coursework course cannot "
+            + "change while submissions or tasks exist";
+
     /** Error message for an id path value of the wrong type. */
     private static final String INVALID_ID = "Invalid value for id";
+
+    /** Error message for a body that cannot be read. */
+    private static final String MALFORMED_BODY = "Malformed request body";
 
     /** The exam kind, as the API writes it. */
     private static final String EXAM = "EXAM";
@@ -191,14 +208,30 @@ class CourseworkApiTest extends ApiTestSupport {
         expectFields(stored, courseId, kind, title, deadline, hours);
     }
 
-    /** Tests for POST /api/coursework, which creates coursework. */
+    /**
+     * Tests for POST /api/coursework, which creates coursework.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>Body: B1 every field present (valid); B2 a required field
+     *     missing; B3 not JSON (both invalid).</li>
+     * <li>courseId: C1 an existing course (valid); C2 unknown (invalid).</li>
+     * <li>kind: K1 EXAM; K2 ASSIGNMENT (all valid).</li>
+     * <li>title: T1 not blank and at most 255 characters (valid).</li>
+     * <li>deadline: D1 an ISO-8601 instant (valid); D2 any other text
+     *     (invalid).</li>
+     * <li>estimatedEffortHours: E1 between the limits; E2 10000, on the
+     *     upper limit (both valid); E3 10000.01, just above it; E4 1e400,
+     *     beyond a double; E5 -0.01, just below 0 (all invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("POST /api/coursework")
     class Create {
 
         @Test
-        @DisplayName("valid request returns 201 with every field, and a GET "
-                + "returns the same")
+        @DisplayName("B1 C1 K1 T1 D1 E1: valid request returns 201 with "
+                + "every field, and a GET returns the same")
         void validRequestReturns201() throws Exception {
             // Assumption: the deadline comes back exactly as sent, since it
             // is sent in UTC with whole seconds.
@@ -216,7 +249,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404")
+        @DisplayName("C2: unknown course returns 404")
         void unknownCourseReturns404() throws Exception {
             String body = courseworkJson(UNKNOWN_ID, EXAM, unique("Work"),
                     DEADLINE, "3");
@@ -228,7 +261,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("missing kind returns 400 naming kind")
+        @DisplayName("B2: missing kind returns 400 naming kind")
         void missingKindReturns400() throws Exception {
             String body = courseworkJsonWithout("kind", createCourse());
 
@@ -239,15 +272,40 @@ class CourseworkApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.fieldErrors.kind")
                             .value("must not be null"));
         }
+
+        @Test
+        @DisplayName("B3 D2: malformed body or deadline returns 400")
+        void unreadableBodyReturns400() throws Exception {
+            String badDeadline = courseworkJson(createCourse(), EXAM,
+                    unique("Work"), "tomorrow", "3");
+
+            for (String body : new String[] {"{not json", badDeadline}) {
+                postJson(PATH, body)
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value(MALFORMED_BODY));
+            }
+        }
     }
 
-    /** Tests for GET /api/coursework, with its filters. */
+    /**
+     * Tests for GET /api/coursework, with its filters.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>courseId: L1 a course that has coursework; L2 a course that has
+     *     none (both valid); L3 not a number (invalid).</li>
+     * <li>kind: Q1 not sent; Q2 EXAM or ASSIGNMENT (both valid); Q3 any
+     *     other text (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/coursework")
     class ListCoursework {
 
         @Test
-        @DisplayName("courseId filter returns only that course's coursework")
+        @DisplayName("L1 Q1: courseId filter returns only that course's "
+                + "coursework")
         void courseIdFilterReturnsOnlyThatCourse() throws Exception {
             long courseA = createCourse();
             long courseB = createCourse();
@@ -266,7 +324,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("courseId and kind together must both match")
+        @DisplayName("L1 Q2: courseId and kind together must both match")
         void bothFiltersAreCombinedWithAnd() throws Exception {
             long course = createCourse();
             long match = createCoursework(course, EXAM, DEADLINE);
@@ -285,15 +343,37 @@ class CourseworkApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$[*].id",
                             not(hasItem(jsonInt(otherCourse)))));
         }
+
+        @Test
+        @DisplayName("L3 Q3: non-numeric courseId or unknown kind returns "
+                + "400")
+        void invalidFilterValuesReturn400() throws Exception {
+            mvc().perform(get(PATH).param("courseId", "abc"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Invalid value for courseId"));
+            mvc().perform(get(PATH).param("kind", "QUIZ"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Invalid value for kind"));
+        }
     }
 
-    /** Tests for GET /api/coursework/{id}, which reads one item. */
+    /**
+     * Tests for GET /api/coursework/{id}, which reads one item.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: G1 existing coursework (valid); G2 unknown; G3 not a number
+     *     (both invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/coursework/{id}")
     class GetById {
 
         @Test
-        @DisplayName("existing coursework returns 200 with its fields")
+        @DisplayName("G1: existing coursework returns 200 with its fields")
         void existingCourseworkReturns200() throws Exception {
             long courseId = createCourse();
             String title = unique("Final");
@@ -308,7 +388,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that does not exist returns 404")
+        @DisplayName("G2: id that does not exist returns 404")
         void unknownIdReturns404() throws Exception {
             ResultActions result = getCoursework(UNKNOWN_ID);
 
@@ -318,7 +398,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("id that is not a number returns 400")
+        @DisplayName("G3: id that is not a number returns 400")
         void invalidIdReturns400() throws Exception {
             ResultActions result = mvc().perform(get(PATH + "/abc"));
 
@@ -327,14 +407,26 @@ class CourseworkApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for PUT /api/coursework/{id}, which replaces every field. */
+    /**
+     * Tests for PUT /api/coursework/{id}, which replaces every field.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: U1 existing coursework (valid); U2 unknown (invalid).</li>
+     * <li>Body: P1 passes validation (valid); P2 fails it (invalid).</li>
+     * <li>courseId: V1 the current course; V2 another existing course
+     *     (both valid); V3 unknown (invalid).</li>
+     * <li>Records that refer to the coursework: W1 none (valid); W2 a
+     *     submission; W3 a task (both invalid if the course changes).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("PUT /api/coursework/{id}")
     class Update {
 
         @Test
-        @DisplayName("replacing every field, including the course, returns "
-                + "200 and is stored")
+        @DisplayName("U1 P1 V2 W1: replacing every field, including the "
+                + "course, returns 200 and is stored")
         void replaceEveryFieldReturns200() throws Exception {
             long id = createAssignment(createCourse(), unique("Work"));
             long newCourse = createCourse();
@@ -353,7 +445,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown coursework returns 404")
+        @DisplayName("U2: unknown coursework returns 404")
         void unknownCourseworkReturns404() throws Exception {
             String body = courseworkJson(createCourse(), EXAM,
                     unique("Work"), DEADLINE, "3");
@@ -366,7 +458,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404 and changes nothing")
+        @DisplayName("U1 V3: unknown course returns 404 and changes nothing")
         void unknownCourseReturns404() throws Exception {
             long courseId = createCourse();
             String title = unique("Work");
@@ -380,15 +472,155 @@ class CourseworkApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(COURSE_NOT_FOUND));
             assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
         }
+
+        @Test
+        @DisplayName("U1 P2 E5: effort just under 0 returns 400 and changes "
+                + "nothing")
+        void invalidBodyReturns400() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+            long id = createAssignment(courseId, title);
+            String body = courseworkJson(courseId, EXAM, unique("New"),
+                    LATER_DEADLINE, "-0.01");
+
+            ResultActions result = putJson(pathOf(id), body);
+
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.fieldErrors.estimatedEffortHours")
+                            .exists());
+            assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
     }
 
-    /** Tests for DELETE /api/coursework/{id}. */
+    /**
+     * Tests for the effort limit, finding AI-1 of the static analysis after
+     * run: any number was accepted, and one beyond the range of a double was
+     * stored as infinity, after which every read of the row ended in a 500.
+     */
+    @Nested
+    @DisplayName("POST /api/coursework effort limit")
+    class EffortLimit {
+
+        @Test
+        @DisplayName("E2 K2: 10000 hours is accepted and read back")
+        void effortOnTheLimitIsStored() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+
+            ResultActions result = postJson(PATH, courseworkJson(courseId,
+                    ASSIGNMENT, title, DEADLINE, "10000"));
+
+            result.andExpect(status().isCreated());
+            assertStored(idOf(result), courseId, ASSIGNMENT, title, DEADLINE,
+                    10000);
+        }
+
+        @Test
+        @DisplayName("E3 E4 L2: more than 10000 hours returns 400 and "
+                + "stores nothing")
+        void effortOverTheLimitReturns400() throws Exception {
+            long courseId = createCourse();
+
+            for (String hours : new String[] {"10000.01", "1e400"}) {
+                postJson(PATH, courseworkJson(courseId, ASSIGNMENT,
+                        unique("Work"), DEADLINE, hours))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message")
+                                .value(VALIDATION_FAILED))
+                        .andExpect(jsonPath(
+                                "$.fieldErrors.estimatedEffortHours")
+                                .value(EFFORT_TOO_LARGE));
+            }
+            mvc().perform(get(PATH)
+                    .param("courseId", String.valueOf(courseId)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+        }
+    }
+
+    /**
+     * Tests for PUT on coursework that other records depend on, static
+     * analysis finding AI-1: the coursework could move to another course
+     * while submissions and tasks from enrollments in the old course still
+     * referred to it. A course change with no dependents is covered by the
+     * PUT tests above.
+     */
+    @Nested
+    @DisplayName("PUT /api/coursework/{id} with dependents")
+    class UpdateWithDependents {
+
+        @Test
+        @DisplayName("U1 V2 W2: course change with a submission returns "
+                + "409 and changes nothing")
+        void courseChangeWithSubmissionReturns409() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+            long id = createAssignment(courseId, title);
+            createSubmission(createEnrollment(courseId), id);
+
+            ResultActions result = putJson(pathOf(id), courseworkJson(
+                    createCourse(), ASSIGNMENT, title, DEADLINE, "3"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
+
+        @Test
+        @DisplayName("U1 V2 W3: course change with a task returns 409 and "
+                + "changes nothing")
+        void courseChangeWithTaskReturns409() throws Exception {
+            long courseId = createCourse();
+            String title = unique("Work");
+            long id = createAssignment(courseId, title);
+            long enrollmentId = createEnrollment(courseId);
+            LocalDate day = LocalDate.of(2026, 11, 2);
+            long planId = createWorkPlan(enrollmentId, day, day.plusDays(6));
+            createTask(planId, id, enrollmentId, day);
+
+            ResultActions result = putJson(pathOf(id), courseworkJson(
+                    createCourse(), ASSIGNMENT, title, DEADLINE, "3"));
+
+            result.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(COURSE_LOCKED));
+            assertStored(id, courseId, ASSIGNMENT, title, DEADLINE, 3);
+        }
+
+        @Test
+        @DisplayName("U1 V1 W2: other fields change in the same course "
+                + "even with a submission")
+        void sameCourseEditWithSubmissionReturns200() throws Exception {
+            long courseId = createCourse();
+            long id = createAssignment(courseId, unique("Work"));
+            createSubmission(createEnrollment(courseId), id);
+            String newTitle = unique("New");
+
+            ResultActions result = putJson(pathOf(id), courseworkJson(
+                    courseId, EXAM, newTitle, LATER_DEADLINE, "5"));
+
+            result.andExpect(status().isOk());
+            assertStored(id, courseId, EXAM, newTitle, LATER_DEADLINE, 5);
+        }
+    }
+
+    /**
+     * Tests for DELETE /api/coursework/{id}.
+     *
+     * <p>Partitions:
+     * <ul>
+     * <li>id: X1 existing coursework (valid); X2 unknown (invalid).</li>
+     * <li>Records that refer to the coursework: Y1 none (valid); Y2 a
+     *     submission; Y3 a task (both invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("DELETE /api/coursework/{id}")
     class Delete {
 
         @Test
-        @DisplayName("existing coursework returns 204, then GET returns 404")
+        @DisplayName("X1 Y1: existing coursework returns 204, then GET "
+                + "returns 404")
         void existingCourseworkReturns204() throws Exception {
             long id = createCoursework(createCourse());
 
@@ -401,7 +633,7 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown coursework returns 404")
+        @DisplayName("X2: unknown coursework returns 404")
         void unknownCourseworkReturns404() throws Exception {
             ResultActions result = mvc().perform(delete(pathOf(UNKNOWN_ID)));
 
@@ -411,7 +643,8 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("coursework with a submission returns 409 and is kept")
+        @DisplayName("X1 Y2: coursework with a submission returns 409 and "
+                + "is kept")
         void withSubmissionReturns409() throws Exception {
             long courseId = createCourse();
             String title = unique("Work");
@@ -426,7 +659,8 @@ class CourseworkApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("coursework with a task returns 409 and is kept")
+        @DisplayName("X1 Y3: coursework with a task returns 409 and is "
+                + "kept")
         void withTaskReturns409() throws Exception {
             long courseId = createCourse();
             String title = unique("Work");

@@ -1,5 +1,6 @@
 /*
     AI usage: Coursework tests: Grok 4.7, ~238K tokens
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.coursework;
 
@@ -12,6 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,6 +30,20 @@ import com.perihelionApi.submission.SubmissionRequest;
 import com.perihelionApi.submission.SubmissionResponse;
 import com.perihelionApi.submission.SubmissionService;
 
+/**
+ * Integration test of the coursework and submission services.
+ *
+ * <p>Internal integration: {@link CourseworkService} and
+ * {@link SubmissionService}, each applying the rules that depend on the
+ * other's data, with {@link CourseService} and {@link EnrollmentService}.
+ *
+ * <p>External integration: the SQLite database, through Spring Data JPA and
+ * Hibernate.
+ *
+ * <p>Reuse: the test repeats cases of {@link CourseworkServiceTest},
+ * {@code SubmissionServiceTest} and {@code EnrollmentServiceTest} with the
+ * real repositories in place of the Mockito mocks.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -46,6 +62,7 @@ class CourseworkIntegrationTest {
     private SubmissionService submissionService;
 
     @Test
+    @DisplayName("coursework and submissions follow the rules that link them")
     void courseworkAndSubmissionsRoundTripWithCrossEntityRules() {
         Long courseId = courseService.create(new CourseRequest("COMS W4156",
                 "Advanced Software Engineering", LocalDate.of(2026, 9, 1),

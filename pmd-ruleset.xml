@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AI usage: Static analysis: Fable 5.2, token count unavailable -->
+<ruleset name="Perihelion bug-finder rules"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.github.io/schema/ruleset_2_0_0.xsd">
+
+    <description>
+        PMD rules for the service code. The plugin's default rule set reported
+        a single performance remark, so this file uses the five complete rule
+        categories that look for defects. The code style, design, and
+        documentation categories are left to Checkstyle.
+    </description>
+
+    <rule ref="category/java/errorprone.xml"/>
+    <rule ref="category/java/bestpractices.xml"/>
+
+    <!--
+        UseConcurrentHashMap is off. All six places it reported are maps
+        created and used inside one method call (field errors of one
+        response, the weeks of one workload report, the hours of one
+        generated plan). No other thread can reach them, so a concurrent map
+        would add cost and fix nothing.
+    -->
+    <rule ref="category/java/multithreading.xml">
+        <exclude name="UseConcurrentHashMap"/>
+    </rule>
+
+    <!--
+        AvoidInstantiatingObjectsInLoops is off. One of the six places it
+        reported is gone: the calendar exporter no longer creates a String
+        per character. The other five build one object per element because
+        the result needs one: a week per Monday, a response item per task or
+        deadline, a task entity per scheduled day, and the planned hours of
+        one coursework item. The exact course average added with the fixes
+        does the same, one BigDecimal per student. There is no instance to
+        reuse in any of them.
+    -->
+    <rule ref="category/java/performance.xml">
+        <exclude name="AvoidInstantiatingObjectsInLoops"/>
+    </rule>
+
+    <rule ref="category/java/security.xml"/>
+</ruleset>

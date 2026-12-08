@@ -1,4 +1,5 @@
 // Wrote file with github copilot used 6 credits
+// AI usage: Static analysis fixes: Fable 5.2, token count unavailable
 package com.perihelionApi.coursesession;
 
 import java.nio.charset.StandardCharsets;
@@ -23,6 +24,9 @@ final class CourseCalendarExporter {
     /** UTC format required for iCalendar date-time properties. */
     private static final DateTimeFormatter UTC_DATE_TIME =
             DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'");
+
+    /** Longest line RFC 5545 allows before folding, in octets. */
+    private static final int MAX_LINE_OCTETS = 75;
 
     private CourseCalendarExporter() {
     }
@@ -104,18 +108,16 @@ final class CourseCalendarExporter {
     private static void appendLine(final StringBuilder calendar,
             final String line) {
         int octets = 0;
-        for (int offset = 0; offset < line.length();) {
-            int codePoint = line.codePointAt(offset);
-            String character = new String(Character.toChars(codePoint));
+        for (int codePoint : line.codePoints().toArray()) {
+            String character = Character.toString(codePoint);
             int characterOctets =
                     character.getBytes(StandardCharsets.UTF_8).length;
-            if (octets + characterOctets > 75) {
+            if (octets + characterOctets > MAX_LINE_OCTETS) {
                 calendar.append("\r\n ");
                 octets = 1;
             }
             calendar.append(character);
             octets += characterOctets;
-            offset += Character.charCount(codePoint);
         }
         calendar.append("\r\n");
     }

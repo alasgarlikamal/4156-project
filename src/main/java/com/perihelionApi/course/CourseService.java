@@ -2,10 +2,12 @@
     AI usage: Course and Enrollment CRUD: Grok 4.7, ~111K tokens
     AI usage: coursework/session delete guards: Claude Code
     (Claude Opus 5.5)
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.course;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,20 +90,17 @@ public class CourseService {
     public List<CourseResponse> list(final String title, final String code) {
         String normalizedTitle = blankToNull(title);
         String normalizedCode = blankToNull(code);
-        List<Course> courses;
-        if (normalizedTitle != null && normalizedCode != null) {
-            courses = courseRepository
-                    .findByTitleContainingIgnoreCaseAndCodeOrderByTitleAsc(
-                            normalizedTitle, normalizedCode);
-        } else if (normalizedTitle != null) {
-            courses = courseRepository
-                    .findByTitleContainingIgnoreCaseOrderByTitleAsc(
-                            normalizedTitle);
-        } else if (normalizedCode != null) {
-            courses = courseRepository
-                    .findByCodeOrderByTitleAsc(normalizedCode);
-        } else {
-            courses = courseRepository.findAllByOrderByTitleAsc();
+        List<Course> courses = normalizedCode == null
+                ? courseRepository.findAllByOrderByTitleAsc()
+                : courseRepository.findByCodeOrderByTitleAsc(normalizedCode);
+        if (normalizedTitle != null) {
+            // Titles are compared here, not in the query: SQLite's upper()
+            // and lower() only change ASCII letters.
+            String wanted = normalizedTitle.toLowerCase(Locale.ROOT);
+            courses = courses.stream()
+                    .filter(course -> course.getTitle()
+                            .toLowerCase(Locale.ROOT).contains(wanted))
+                    .toList();
         }
         return courses.stream().map(CourseResponse::from).toList();
     }

@@ -1,8 +1,10 @@
 /*
     AI usage: Task CRUD: Grok 4.7, ~238K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.task;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -43,6 +45,26 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
      * @return true if at least one task exists for the work plan
      */
     boolean existsByWorkPlanId(Long workPlanId);
+
+    /**
+     * Reports whether a work plan has a task dated before the given day.
+     *
+     * @param workPlanId the work plan id
+     * @param date       the day to compare target dates with
+     * @return true if at least one of the plan's tasks is earlier
+     */
+    boolean existsByWorkPlanIdAndTargetDateBefore(Long workPlanId,
+            LocalDate date);
+
+    /**
+     * Reports whether a work plan has a task dated after the given day.
+     *
+     * @param workPlanId the work plan id
+     * @param date       the day to compare target dates with
+     * @return true if at least one of the plan's tasks is later
+     */
+    boolean existsByWorkPlanIdAndTargetDateAfter(Long workPlanId,
+            LocalDate date);
 
     /**
      * Reports whether any task references the given coursework.

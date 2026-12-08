@@ -1,5 +1,6 @@
 /*
     AI usage: Work plan generation: Fable 5.2, token count unavailable
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.workplan;
 
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Component;
 public class WorkPlanScheduler {
 
     /** The longest block of work placed on a day in one step, in hours. */
-    static final BigDecimal SESSION_HOURS = new BigDecimal("2");
+    static final BigDecimal SESSION_HOURS = BigDecimal.TWO;
 
     /**
      * Effort to place for one coursework item.
@@ -103,7 +104,7 @@ public class WorkPlanScheduler {
         for (WorkItem item : ordered) {
             BigDecimal[] planned = new BigDecimal[dayCount];
             BigDecimal left = place(item, lastWorkDay(item, rangeStart,
-                    dayCount), hoursPerDay, load, planned);
+                    dayCount), load, planned, hoursPerDay);
             for (int day = 0; day < dayCount; day++) {
                 if (planned[day] != null) {
                     allocations.add(new Allocation(item.courseworkId(),
@@ -133,8 +134,8 @@ public class WorkPlanScheduler {
     // fills a day, or places a whole session, so the loop is bounded by
     // the capacity of the range.
     private static BigDecimal place(final WorkItem item, final int lastDay,
-            final BigDecimal hoursPerDay, final BigDecimal[] load,
-            final BigDecimal[] planned) {
+            final BigDecimal[] load, final BigDecimal[] planned,
+            final BigDecimal hoursPerDay) {
         BigDecimal remaining = item.hours();
         while (remaining.signum() > 0) {
             int day = leastLoadedDay(load, lastDay, hoursPerDay);

@@ -1,9 +1,11 @@
 /*
     AI usage: Coursework CRUD: Grok 4.7, ~238K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.coursework;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,7 +63,7 @@ public class CourseworkService {
      */
     public CourseworkResponse create(final CourseworkRequest request) {
         Coursework coursework = new Coursework();
-        apply(coursework, request);
+        apply(coursework, findCourse(request.courseId()), request);
         return CourseworkResponse.from(courseworkRepository.save(coursework));
     }
 
@@ -98,11 +100,23 @@ public class CourseworkService {
      * @param request the new values
      * @return the updated coursework
      * @throws NotFoundException if the coursework or course does not exist
+     * @throws ConflictException if the course changes while submissions or
+     *                           tasks reference the coursework
      */
     public CourseworkResponse update(final Long id,
             final CourseworkRequest request) {
         Coursework coursework = findCoursework(id);
-        apply(coursework, request);
+        Course course = findCourse(request.courseId());
+        // Submissions and tasks come from enrollments in the current course,
+        // so moving the coursework would break their consistency rules.
+        boolean courseChanges = !Objects.equals(course.getId(),
+                coursework.getCourse().getId());
+        if (courseChanges && (submissionRepository.existsByCourseworkId(id)
+                || taskRepository.existsByCourseworkId(id))) {
+            throw new ConflictException("Coursework course cannot change "
+                    + "while submissions or tasks exist");
+        }
+        apply(coursework, course, request);
         return CourseworkResponse.from(courseworkRepository.save(coursework));
     }
 
@@ -133,10 +147,13 @@ public class CourseworkService {
                 () -> new NotFoundException("Coursework not found"));
     }
 
-    private void apply(final Coursework coursework,
-            final CourseworkRequest request) {
-        Course course = courseRepository.findById(request.courseId())
+    private Course findCourse(final Long courseId) {
+        return courseRepository.findById(courseId)
                 .orElseThrow(() -> new NotFoundException("Course not found"));
+    }
+
+    private static void apply(final Coursework coursework,
+            final Course course, final CourseworkRequest request) {
         coursework.setCourse(course);
         coursework.setKind(request.kind());
         coursework.setTitle(request.title());

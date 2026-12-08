@@ -1,0 +1,67 @@
+The regression tests of this branch, run against the service code from before
+the fixes (src/main from main at 3eaa81b, src/test from this branch).
+
+WorkPlanServiceTest was left out of this run: it calls two TaskRepository
+methods that the fixes added, so it does not compile against the old code.
+The three CourseServiceTest failures come from the test stubbing the new
+query path; the behaviour itself is shown by CourseApiTest. Every other line
+is a test that sends a request, or calls a service, and gets the old answer.
+
+Command: ./mvnw test -Dcheckstyle.skip -Dpmd.skip -Djacoco.skip
+Date: 2026-12-07
+
+Results:
+
+Failures: 
+ClientRequestFilterTest.recordsServerErrorWhenTheChainThrows:110 
+Argument(s) are different! Wanted:
+clientRequestService.record(
+    "5ee961a0-b9a3-4985-a7db-80ae8a5b97ca",
+    "GET",
+    "/api/courses",
+    500
+);
+-> at com.perihelionApi.client.ClientRequestService.record(ClientRequestService.java:97)
+Actual invocations have different arguments at position [3]:
+clientRequestService.record(
+    "5ee961a0-b9a3-4985-a7db-80ae8a5b97ca",
+    "GET",
+    "/api/courses",
+    200
+);
+-> at com.perihelionApi.client.ClientRequestFilter.doFilterInternal(ClientRequestFilter.java:73)
+
+ClientRequestFilterTest.rejectsClientIdThatIsNotInThe36CharacterForm:148 
+expected: 400
+ but was: 200
+CourseApiTest.termOf367DaysReturns400 Status expected:<400> but was:<201>
+CourseApiTest.titleFilterIgnoresCaseOutsideAscii JSON path "$[*].id"
+Expected: a collection containing <49>
+     but: was empty
+CourseApiTest.updateToLongerTermReturns400AndChangesNothing Status expected:<400> but was:<200>
+CourseServiceTest.listByTitleAndCode:187 expected: <[1]> but was: <[]>
+CourseServiceTest.listByTitleIgnoresCaseOfAccentedLetters:169 expected: <1> but was: <0>
+CourseServiceTest.listByTrimmedTitleOnly:159 expected: <[2]> but was: <[]>
+CourseworkApiTest.courseChangeWithSubmissionReturns409 Status expected:<409> but was:<200>
+CourseworkApiTest.courseChangeWithTaskReturns409 Status expected:<409> but was:<200>
+CourseworkServiceTest.updateRejectsCourseChangeWhileSubmissionsExist:139 Unexpected exception type thrown, expected: <com.perihelionApi.common.ConflictException> but was: <java.lang.NullPointerException>
+CourseworkServiceTest.updateRejectsCourseChangeWhileTasksExist:153 Unexpected exception type thrown, expected: <com.perihelionApi.common.ConflictException> but was: <java.lang.NullPointerException>
+EnrollmentApiTest.courseChangeWithSubmissionReturns409 Status expected:<409> but was:<200>
+EnrollmentApiTest.courseChangeWithTaskReturns409 Status expected:<409> but was:<200>
+EnrollmentServiceTest.deleteRejectsEnrollmentWithTasks:133 Expected com.perihelionApi.common.ConflictException to be thrown, but nothing was thrown.
+EnrollmentServiceTest.updateRejectsCourseChangeWhileSubmissionsExist:160 Unexpected exception type thrown, expected: <com.perihelionApi.common.ConflictException> but was: <java.lang.NullPointerException>
+EnrollmentServiceTest.updateRejectsCourseChangeWhileTasksExist:173 Unexpected exception type thrown, expected: <com.perihelionApi.common.ConflictException> but was: <java.lang.NullPointerException>
+GradeSummaryApiTest.courseAverageIsRoundedOnlyOnce:171 JSON path "$.classAverageGradePercentage" expected:<80.01> but was:<80.0>
+GradeSummaryApiTest.missingDateUsesTheSharedErrorBody:146 No value at JSON path "$.message"
+GradeSummaryApiTest.reversedRangeUsesTheSharedErrorBody:134 No value at JSON path "$.message"
+ProgressApiTest.limitsTheRangeTo366Days:125 Status expected:<400> but was:<200>
+WorkloadApiTest.rejectsRangeOver366Days:91 Status expected:<400> but was:<200>
+WorkloadApiTest.reportsReversedMissingAndUnknownInputs:109 No value at JSON path "$.message"
+WorkloadServiceTest.analyzeRejectsRangeOver366DaysBeforeLoadingEnrollment:144 Unexpected exception type thrown, expected: <com.perihelionApi.common.BadRequestException> but was: <com.perihelionApi.common.NotFoundException>
+WorkPlanApiTest.enrollmentChangeReturns409 Status expected:<409> but was:<200>
+WorkPlanApiTest.rangeEndingBeforeTheTaskReturns409 Status expected:<409> but was:<200>
+WorkPlanApiTest.rangeStartingAfterTheTaskReturns409 Status expected:<409> but was:<200>
+Errors: 
+ClientRequestFilterTest.keepsTheResponseWhenTheLogWriteFails:131 » IllegalState database is locked
+
+Tests run: 485, Failures: 27, Errors: 1, Skipped: 0

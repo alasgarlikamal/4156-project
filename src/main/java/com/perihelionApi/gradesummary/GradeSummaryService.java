@@ -1,20 +1,22 @@
 /* AI usage: OpenAI Codex (GPT-6), token count unavailable. */
+/* AI usage: Static analysis fixes: Fable 5.2, token count unavailable */
 package com.perihelionApi.gradesummary;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
+import com.perihelionApi.common.BadRequestException;
 import com.perihelionApi.common.NotFoundException;
 import com.perihelionApi.course.CourseRepository;
 import com.perihelionApi.coursework.Coursework;
@@ -116,28 +118,50 @@ public class GradeSummaryService {
         if (!courseRepository.existsById(courseId)) {
             throw new NotFoundException("Course not found: " + courseId);
         }
-        var gradesByEnrollment = qualifyingGrades(submissionRepository
-                .findForGradeSummaryByCourseId(courseId), courseId, from, to)
-                .stream()
+        Map<Long, List<BigDecimal>> gradesByEnrollment = qualifyingGrades(
+                submissionRepository.findForGradeSummaryByCourseId(courseId),
+                courseId, from, to).stream()
                 .collect(Collectors.groupingBy(
                         submission -> submission.getEnrollment().getId(),
                         Collectors.mapping(
                                 s -> BigDecimal.valueOf(s.getGrade()),
                                 Collectors.toList())));
-        List<BigDecimal> studentAverages = gradesByEnrollment.values().stream()
-                .map(grades -> sum(grades).divide(
-                        BigDecimal.valueOf(grades.size()),
-                        MathContext.DECIMAL128))
-                .toList();
         return new CourseGradeSummaryResponse(courseId, from, to,
-                responseAverage(studentAverages), studentAverages.size());
+                averageOfAverages(gradesByEnrollment.values()),
+                gradesByEnrollment.size());
+    }
+
+    // Each student's average is sum/count. The sums are rewritten over the
+    // least common multiple of the counts and added exactly, so the only
+    // rounding is the final division.
+    private static BigDecimal averageOfAverages(
+            final Collection<List<BigDecimal>> gradesByStudent) {
+        if (gradesByStudent.isEmpty()) {
+            return null;
+        }
+        BigInteger commonCount = BigInteger.ONE;
+        for (List<BigDecimal> grades : gradesByStudent) {
+            BigInteger count = BigInteger.valueOf(grades.size());
+            commonCount = commonCount.multiply(count)
+                    .divide(commonCount.gcd(count));
+        }
+        BigDecimal scaledTotal = BigDecimal.ZERO;
+        for (List<BigDecimal> grades : gradesByStudent) {
+            BigInteger share = commonCount
+                    .divide(BigInteger.valueOf(grades.size()));
+            scaledTotal = scaledTotal.add(
+                    sum(grades).multiply(new BigDecimal(share)));
+        }
+        BigDecimal divisor = new BigDecimal(commonCount
+                .multiply(BigInteger.valueOf(gradesByStudent.size())));
+        return scaledTotal.divide(divisor, AVERAGE_SCALE,
+                RoundingMode.HALF_UP);
     }
 
     private static void validateRange(final LocalDate from,
             final LocalDate to) {
         if (from.isAfter(to)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "from must be on or before to");
+            throw new BadRequestException("from must be on or before to");
         }
     }
 

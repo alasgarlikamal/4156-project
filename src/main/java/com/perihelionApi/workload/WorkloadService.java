@@ -1,6 +1,7 @@
 /*
     AI usage: Enrollment workload analysis
         copilot wrote this file, 81k tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.workload;
 
@@ -9,6 +10,7 @@ import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -53,6 +55,15 @@ public class WorkloadService {
         /** Bonus for each additional deadline in one week. */
         private static final BigDecimal CLUSTER_BONUS = new BigDecimal("2.00");
 
+    /** The most days one analysis may cover, counting both ends. */
+    public static final int MAX_RANGE_DAYS = 366;
+
+    /** The first date an analysis range may use. */
+    public static final LocalDate MIN_DATE = LocalDate.parse("0001-01-01");
+
+    /** The last date an analysis range may use. */
+    public static final LocalDate MAX_DATE = LocalDate.parse("9999-12-31");
+
         /** Enrollment persistence. */
     private final EnrollmentRepository enrollmentRepository;
         /** Coursework persistence. */
@@ -87,15 +98,12 @@ public class WorkloadService {
      * @param from         the first date to include
      * @param to           the last date to include
      * @return the workload analysis
-     * @throws BadRequestException if the range is reversed
+     * @throws BadRequestException if the range is reversed or too long
      * @throws NotFoundException   if the enrollment does not exist
      */
     public WorkloadResponse analyze(final Long enrollmentId,
             final LocalDate from, final LocalDate to) {
-        if (from.isAfter(to)) {
-            throw new BadRequestException(
-                    "from must be on or before to");
-        }
+        requireValidRange(from, to);
 
         Enrollment enrollment = enrollmentRepository.findById(enrollmentId)
                 .orElseThrow(
@@ -122,6 +130,34 @@ public class WorkloadService {
         HardestWeek hardestWeek = findHardestWeek(weeklyResults);
         return new WorkloadResponse(enrollmentId, from, to, weeklyResults,
                 hardestWeek);
+    }
+
+    /**
+     * Checks an inclusive analysis range. The length limit bounds the work
+     * done per request and the size of the response. The date limits keep
+     * the week and day arithmetic inside what LocalDate can represent.
+     *
+     * @param from the first date to include
+     * @param to   the last date to include
+     * @throws BadRequestException if the range is reversed, uses a date
+     *                             outside {@link #MIN_DATE} through
+     *                             {@link #MAX_DATE}, or covers more than
+     *                             {@link #MAX_RANGE_DAYS} days
+     */
+    public static void requireValidRange(final LocalDate from,
+            final LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new BadRequestException(
+                    "from must be on or before to");
+        }
+        if (ChronoUnit.DAYS.between(from, to) >= MAX_RANGE_DAYS) {
+            throw new BadRequestException("range must not cover more than "
+                    + MAX_RANGE_DAYS + " days");
+        }
+        if (from.isBefore(MIN_DATE) || to.isAfter(MAX_DATE)) {
+            throw new BadRequestException("dates must be from " + MIN_DATE
+                    + " through " + MAX_DATE);
+        }
     }
 
     private static Map<LocalDate, WeekAccumulator> createWeeks(

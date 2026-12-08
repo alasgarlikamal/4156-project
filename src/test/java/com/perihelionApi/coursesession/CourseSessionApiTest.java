@@ -1,5 +1,8 @@
 /*
     AI usage: Course Session API Tests: Opus 5.5, ~128K tokens
+    AI usage: Static analysis regression tests: Fable 5.2,
+    token count unavailable
+    AI usage: Test partition documentation: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.coursesession;
 
@@ -27,6 +30,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -44,6 +49,16 @@ import com.perihelionApi.ApiTestSupport;
  * already in the database. Two sessions with the same course, weekday,
  * start and end hit a database constraint, so every enabled test uses a new
  * course or different times.
+ *
+ * <p>Reuse: the tests repeat cases of {@link CourseSessionServiceTest},
+ * {@link CourseSessionControllerTest} and {@link CourseCalendarExporterTest}
+ * with the real service, repositories and SQLite.
+ *
+ * <p>Equivalence partitions, by input. Each test names the ones it covers.
+ * <ul>
+ * <li>courseId, on every endpoint: A1 existing (valid); A2 unknown; A3 not
+ *     a number (both invalid).</li>
+ * </ul>
  */
 @DisplayName("Course Sessions API")
 class CourseSessionApiTest extends ApiTestSupport {
@@ -207,14 +222,25 @@ class CourseSessionApiTest extends ApiTestSupport {
         return Collections.frequency(lines, "BEGIN:VEVENT");
     }
 
-    /** Tests for POST /api/courses/{courseId}/sessions. */
+    /**
+     * Tests for POST /api/courses/{courseId}/sessions.
+     * <ul>
+     * <li>weekday: P1 1, on the lower limit (valid); P2 0, just below it; P3
+     *     8, just above the upper limit (both invalid).</li>
+     * <li>startTime and endTime: P4 both sent as HH:mm (valid).</li>
+     * <li>endTime against startTime: P5 later (valid); P6 one minute
+     *     earlier, just below the limit (invalid).</li>
+     * <li>Sessions with the same weekday and times: P7 none in the course
+     *     (valid); P8 one in the course (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("POST /api/courses/{courseId}/sessions")
     class Create {
 
         @Test
-        @DisplayName("valid request returns 201 with the session, and the "
-                + "list shows it")
+        @DisplayName("A1 P1 P4 P5 P7: valid request returns 201 with the "
+                + "session, and the list shows it")
         void validRequestReturns201() throws Exception {
             long courseId = createCourse();
 
@@ -231,8 +257,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("identical weekday and times in the same course "
-                + "returns 409")
+        @DisplayName("A1 P8: identical weekday and times in the same "
+                + "course returns 409")
         void identicalSessionReturns409() throws Exception {
             long courseId = createCourse();
             createSession(courseId, 1, "14:00", "15:15");
@@ -245,7 +271,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404")
+        @DisplayName("A2: unknown course returns 404")
         void unknownCourseReturns404() throws Exception {
             String body = sessionJson(1, "14:00", "15:15");
 
@@ -256,7 +282,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("endTime before startTime returns 400")
+        @DisplayName("A1 P6: endTime before startTime returns 400")
         void endBeforeStartReturns400() throws Exception {
             long courseId = createCourse();
 
@@ -268,15 +294,36 @@ class CourseSessionApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.fieldErrors.timeRangeValid")
                             .value(TIME_RANGE_MESSAGE));
         }
+
+        @ParameterizedTest(name = "weekday {0}")
+        @ValueSource(ints = {0, 8})
+        @DisplayName("A1 P2 P3: weekday just outside 1 to 7 returns 400")
+        void weekdayOutsideRangeReturns400(final int weekday)
+                throws Exception {
+            long courseId = createCourse();
+
+            ResultActions result = postJson(sessionsPath(courseId),
+                    sessionJson(weekday, "14:00", "15:15"));
+
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.fieldErrors.weekday").exists());
+            listSessions(courseId).andExpect(jsonPath("$").isEmpty());
+        }
     }
 
-    /** Tests for GET /api/courses/{courseId}/sessions. */
+    /**
+     * Tests for GET /api/courses/{courseId}/sessions.
+     * <ul>
+     * <li>Sessions the course holds: L1 none; L2 several (all valid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/courses/{courseId}/sessions")
     class ListSessions {
 
         @Test
-        @DisplayName("list is ordered by weekday, then by startTime")
+        @DisplayName("A1 L2: list is ordered by weekday, then by startTime")
         void listIsOrderedByWeekdayThenStartTime() throws Exception {
             long courseId = createCourse();
             long wednesday = createSession(courseId, 3, "09:00", "10:00");
@@ -294,7 +341,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404")
+        @DisplayName("A2: unknown course returns 404")
         void unknownCourseReturns404() throws Exception {
             ResultActions result = listSessions(UNKNOWN_ID);
 
@@ -303,7 +350,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("courseId that is not a number returns 400")
+        @DisplayName("A3: courseId that is not a number returns 400")
         void invalidCourseIdReturns400() throws Exception {
             ResultActions result = mvc().perform(get(sessionsPath("abc")));
 
@@ -313,14 +360,24 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
     }
 
-    /** Tests for PUT /api/courses/{courseId}/sessions/{sessionId}. */
+    /**
+     * Tests for PUT /api/courses/{courseId}/sessions/{sessionId}.
+     * <ul>
+     * <li>sessionId: U1 a session of the course (valid); U2 unknown; U3 a
+     *     session of another course (both invalid).</li>
+     * <li>Body: U4 valid, with a new weekday and new times (valid); U5
+     *     endTime equal to startTime, on the limit (invalid).</li>
+     * <li>Requested weekday and times, against the sessions of the course:
+     *     U6 held by none (valid); U7 held by another session (invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("PUT /api/courses/{courseId}/sessions/{sessionId}")
     class Update {
 
         @Test
-        @DisplayName("valid update returns 200 with the new weekday and "
-                + "times, and the list shows them")
+        @DisplayName("A1 U1 U4 U6: valid update returns 200 with the new "
+                + "weekday and times, and the list shows them")
         void validUpdateReturns200() throws Exception {
             long courseId = createCourse();
             long id = createSession(courseId, 1, "14:00", "15:15");
@@ -338,7 +395,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404 Course not found")
+        @DisplayName("A2: unknown course returns 404 Course not found")
         void unknownCourseReturns404() throws Exception {
             long sessionId = createSession(createCourse(), 1, "14:00", "15:15");
             String body = sessionJson(2, "09:00", "10:00");
@@ -351,7 +408,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown session returns 404 Course session not found")
+        @DisplayName("A1 U2: unknown session returns 404 Course session not "
+                + "found")
         void unknownSessionReturns404() throws Exception {
             long courseId = createCourse();
             String body = sessionJson(2, "09:00", "10:00");
@@ -364,8 +422,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("session of another course returns 404 and changes "
-                + "nothing")
+        @DisplayName("A1 U3 L1: session of another course returns 404 and "
+                + "changes nothing")
         void sessionOfOtherCourseReturns404() throws Exception {
             long owner = createCourse();
             long id = createSession(owner, 1, "14:00", "15:15");
@@ -381,8 +439,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("moving a session onto another session's exact weekday "
-                + "and times returns 409 and changes nothing")
+        @DisplayName("A1 U1 U7: moving a session onto another session's "
+                + "exact weekday and times returns 409 and changes nothing")
         void moveOntoTakenSlotReturns409() throws Exception {
             long courseId = createCourse();
             createSession(courseId, 1, "14:00", "15:15");
@@ -395,15 +453,39 @@ class CourseSessionApiTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.message").value(DUPLICATE_SESSION));
             assertListed(courseId, id, 2, "09:00:00", "10:00:00");
         }
+
+        @Test
+        @DisplayName("A1 U1 U5: endTime equal to startTime returns 400 and "
+                + "changes nothing")
+        void endEqualToStartReturns400() throws Exception {
+            long courseId = createCourse();
+            long id = createSession(courseId, 1, "14:00", "15:15");
+
+            ResultActions result = putJson(sessionPath(courseId, id),
+                    sessionJson(2, "09:00", "09:00"));
+
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.fieldErrors.timeRangeValid")
+                            .value(TIME_RANGE_MESSAGE));
+            assertListed(courseId, id, 1, "14:00:00", "15:15:00");
+        }
     }
 
-    /** Tests for DELETE /api/courses/{courseId}/sessions/{sessionId}. */
+    /**
+     * Tests for DELETE /api/courses/{courseId}/sessions/{sessionId}.
+     * <ul>
+     * <li>sessionId: D1 a session of the course (valid); D2 unknown; D3 a
+     *     session of another course (both invalid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("DELETE /api/courses/{courseId}/sessions/{sessionId}")
     class Delete {
 
         @Test
-        @DisplayName("existing session returns 204 and leaves the list")
+        @DisplayName("A1 D1: existing session returns 204 and leaves the "
+                + "list")
         void existingSessionReturns204() throws Exception {
             long courseId = createCourse();
             long id = createSession(courseId, 1, "14:00", "15:15");
@@ -418,7 +500,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404 Course not found")
+        @DisplayName("A2: unknown course returns 404 Course not found")
         void unknownCourseReturns404() throws Exception {
             long sessionId = createSession(createCourse(), 1, "14:00", "15:15");
 
@@ -430,7 +512,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown session returns 404 Course session not found")
+        @DisplayName("A1 D2: unknown session returns 404 Course session not "
+                + "found")
         void unknownSessionReturns404() throws Exception {
             long courseId = createCourse();
 
@@ -440,16 +523,60 @@ class CourseSessionApiTest extends ApiTestSupport {
             result.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value(SESSION_NOT_FOUND));
         }
+
+        @Test
+        @DisplayName("A1 D3: session of another course returns 404 and is "
+                + "not deleted")
+        void sessionOfOtherCourseReturns404() throws Exception {
+            long owner = createCourse();
+            long id = createSession(owner, 1, "14:00", "15:15");
+            long otherCourse = createCourse();
+
+            ResultActions result =
+                    mvc().perform(delete(sessionPath(otherCourse, id)));
+
+            result.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value(SESSION_NOT_FOUND));
+            assertListed(owner, id, 1, "14:00:00", "15:15:00");
+        }
     }
 
-    /** Tests for GET /api/courses/{courseId}/calendar.ics. */
+    /**
+     * Tests for GET /api/courses/{courseId}/calendar.ics.
+     * <ul>
+     * <li>Accept header: C1 not sent; C2 text/calendar only (all valid).</li>
+     * <li>Sessions of the course: C3 none; C4 one; C5 several (all valid).</li>
+     * <li>Days of the term on a session's weekday: C6 the first day; C7 a
+     *     day inside the term; C8 the last day (all valid).</li>
+     * <li>Meeting date in New York: C9 in standard time; C10 in daylight
+     *     saving time (all valid).</li>
+     * <li>Course code: C11 present; C12 absent (all valid).</li>
+     * </ul>
+     */
     @Nested
     @DisplayName("GET /api/courses/{courseId}/calendar.ics")
     class ExportCalendar {
 
+        // Finding AI-4 of the static analysis after run: with an Accept
+        // header that leaves out JSON the error body could not be written,
+        // and the request ended in a 500.
         @Test
-        @DisplayName("text/calendar attachment with one event per matching "
-                + "date, first and last term days included")
+        @DisplayName("A2 C2: unknown course returns 404 as JSON to a client "
+                + "that accepts only text/calendar")
+        void unknownCourseReturns404ToACalendarClient() throws Exception {
+            ResultActions result = mvc().perform(
+                    get(calendarPath(UNKNOWN_ID)).accept("text/calendar"));
+
+            result.andExpect(status().isNotFound())
+                    .andExpect(content().contentTypeCompatibleWith(
+                            MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.message").value(COURSE_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("A1 C1 C5 C6 C7 C8 C9: text/calendar attachment with "
+                + "one event per matching date, first and last term days "
+                + "included")
         void oneEventPerMatchingDate() throws Exception {
             long courseId = calendarCourse("2026-11-02", "2026-11-09");
             long monday = createSession(courseId, 1, "14:00", "15:15");
@@ -493,8 +620,9 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("times are New York local times, converted to UTC "
-                + "before and after daylight saving time ends")
+        @DisplayName("A1 C4 C9 C10: times are New York local times, "
+                + "converted to UTC before and after daylight saving time "
+                + "ends")
         void daylightSavingTimeIsApplied() throws Exception {
             long courseId = calendarCourse("2026-10-26", "2026-11-02");
             createSession(courseId, 1, "14:00", "15:00");
@@ -511,7 +639,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("SUMMARY is the course code, a dash and the title")
+        @DisplayName("A1 C11: SUMMARY is the course code, a dash and the "
+                + "title")
         void summaryHasCodeAndTitle() throws Exception {
             long courseId = createCourse("SE", "COMS W4156",
                     LocalDate.parse("2026-11-02"),
@@ -526,7 +655,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("SUMMARY is only the title when the course has no code")
+        @DisplayName("A1 C12: SUMMARY is only the title when the course has "
+                + "no code")
         void summaryIsTitleWithoutCode() throws Exception {
             long courseId = calendarCourse("2026-11-02", "2026-11-09");
             createSession(courseId, 1, "14:00", "15:15");
@@ -538,8 +668,8 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("course with no sessions gives a calendar with no "
-                + "events")
+        @DisplayName("A1 C3: course with no sessions gives a calendar with "
+                + "no events")
         void noSessionsGivesNoEvents() throws Exception {
             long courseId = calendarCourse("2026-11-02", "2026-11-09");
 
@@ -552,7 +682,7 @@ class CourseSessionApiTest extends ApiTestSupport {
         }
 
         @Test
-        @DisplayName("unknown course returns 404 as JSON")
+        @DisplayName("A2 C1: unknown course returns 404 as JSON")
         void unknownCourseReturns404() throws Exception {
             ResultActions result = exportCalendar(UNKNOWN_ID);
 

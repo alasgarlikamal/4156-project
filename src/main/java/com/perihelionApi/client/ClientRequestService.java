@@ -1,11 +1,13 @@
 /*
     AI usage: Client request tracking: Opus 5.5, ~180K tokens
+    AI usage: Static analysis fixes: Fable 5.2, token count unavailable
  */
 package com.perihelionApi.client;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,14 @@ public class ClientRequestService {
     /** Highest successful HTTP status. */
     private static final int SUCCESS_HIGH = 299;
 
+    /**
+     * UUID text as 8-4-4-4-12 hexadecimal digits. UUID.fromString also
+     * accepts shorter groups such as 1-1-1-1-1, which is not a UUID a client
+     * would generate.
+     */
+    private static final Pattern CANONICAL_UUID = Pattern.compile(
+            "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+
     /** Persistence for logged requests. */
     private final ClientRequestRepository repository;
 
@@ -51,18 +61,11 @@ public class ClientRequestService {
      * Reports whether a header value is a valid client id.
      *
      * @param value the header value
-     * @return true if the value parses as a UUID
+     * @return true if the value is a UUID in its 36-character form
      */
     public static boolean isValidClientId(final String value) {
-        if (value == null || value.isBlank()) {
-            return false;
-        }
-        try {
-            UUID.fromString(value.trim());
-            return true;
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
+        return value != null
+                && CANONICAL_UUID.matcher(value.trim()).matches();
     }
 
     /**
