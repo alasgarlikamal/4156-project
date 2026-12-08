@@ -7,17 +7,17 @@ deadlines, and enrollments in the Perihelion service and, across every
 enrolled learner:
 
 - **Overview**: a learners-by-weeks workload heatmap from
-  `GET /enrollments/{id}/workload`, with **heavy weeks** marked from the
-  service scores;
+`GET /enrollments/{id}/workload`, with **heavy weeks** marked from the
+service scores;
 - **Courses**: create courses, add coursework, and enroll learners; view each
-  roster;
+roster;
 - **Learners**: each learner's courses, plans, workload chart, and an `.ics`
-  calendar of their deadlines and tasks;
+calendar of their deadlines and tasks;
 - **Plans**: generate a work plan with **preparation tasks**; the service plans
-  each deadline's effort over the days before it within the learner's hours per
-  day;
+each deadline's effort over the days before it within the learner's hours per
+day;
 - **Reminders**: upcoming deadlines with the learners who have no preparation
-  tasks for them, and each learner's planned load.
+tasks for them, and each learner's planned load.
 
 It is plain HTML, CSS, and JavaScript. Task generation and workload analysis
 are done by the service.
@@ -43,7 +43,7 @@ The app calls `http://localhost:8080` by default. To use the deployed service,
 either open
 
 ```
-http://localhost:5173/?api=https://<cloud-service-url>
+http://localhost:5173/?api=https://perihelion-api-373778697784.us-east1.run.app
 ```
 
 or enter the URL on the **Instance** tab. The choice is saved in the browser.
@@ -56,16 +56,16 @@ Any number of console instances can run at once, on one machine or many,
 against the same service. They share the same courses and learners.
 
 - **Instance id.** On first visit the app generates a UUID and keeps it in
-  `localStorage`, so each browser and machine has its own id, shown in the
-  header. `?profile=<name>` keeps a separate id in the same browser
-  (`?profile=a` and `?profile=b` in two tabs are two instances).
+`localStorage`, so each browser and machine has its own id, shown in the
+header. `?profile=<name>` keeps a separate id in the same browser
+(`?profile=a` and `?profile=b` in two tabs are two instances).
 - **Identification.** Every request carries `X-Client-Id: <instance id>`. The
-  service logs each `/api/**` request (method, path, status, time) against it,
-  so every read and write is attributable to the instance that made it. The
-  **Instance** tab shows this instance's log via `GET /api/clients/me/summary`
-  and `/requests`.
+service logs each `/api/**` request (method, path, status, time) against it,
+so every read and write is attributable to the instance that made it. The
+**Instance** tab shows this instance's log via `GET /api/clients/me/summary`
+and `/requests`.
 
-To try it on two laptops, open the app with `?api=https://<cloud-service-url>`
+To try it on two laptops, open the app with `?api=https://perihelion-api-373778697784.us-east1.run.app/api/courses`  
 on each; each laptop gets its own id.
 
 ## Endpoints used
