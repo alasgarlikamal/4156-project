@@ -67,6 +67,46 @@ Development data persists in `data/perihelion.db` across restarts. Startup runs
 Database and connection settings are in
 [application.properties](src/main/resources/application.properties).
 
+## Deploy
+
+Cloud Run serves the API. [Dockerfile](Dockerfile) builds the jar inside
+Cloud Build, because `target/` is gitignored and is not uploaded. The service
+listens on the `PORT` Cloud Run sets. SQLite is a file inside the container.
+
+From the repository root, signed in to project `coms-w4156-517017`:
+
+```bash
+gcloud config set project coms-w4156-517017
+gcloud config set run/region us-east1
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com
+
+gcloud artifacts repositories create perihelion \
+  --repository-format=docker --location=us-east1
+
+gcloud builds submit \
+  --tag us-east1-docker.pkg.dev/coms-w4156-517017/perihelion/api:latest
+
+gcloud run deploy perihelion-api \
+  --image us-east1-docker.pkg.dev/coms-w4156-517017/perihelion/api:latest \
+  --allow-unauthenticated \
+  --port 8080 \
+  --memory 512Mi
+```
+
+The repository create is once. Deploy prints the service URL, currently
+`https://perihelion-api-373778697784.us-east1.run.app`.
+`curl https://perihelion-api-373778697784.us-east1.run.app/api/courses`
+should return JSON.
+
+The client stays on the laptop:
+
+```
+http://localhost:5173/?api=https://perihelion-api-373778697784.us-east1.run.app
+```
+
+CORS already allows that origin. A new revision replaces the container, and
+the SQLite file starts empty again.
+
 ## API documentation
 
 See the **[API reference and usage examples](docs/api.md)** for endpoint
@@ -111,8 +151,8 @@ only over HTTP.
 ```bash
 ./mvnw spring-boot:run                                       # service on :8080
 python3 -m http.server 5173 -d client/academic-planning-client
-# open http://localhost:5173, or for the cloud service:
-# http://localhost:5173/?api=https://<cloud-service-url>
+# open http://localhost:5173, or the Cloud Run service:
+# http://localhost:5173/?api=https://perihelion-api-373778697784.us-east1.run.app
 ```
 
 Each browser creates a UUID on first visit and sends it as `X-Client-Id`;

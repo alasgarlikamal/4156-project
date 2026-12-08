@@ -39,14 +39,14 @@ generated tasks for all but one learner.
 
 ## Connecting to the cloud service
 
-The app calls `http://localhost:8080` by default. To use the deployed service,
-either open
+The app calls `http://localhost:8080` by default. To use the Cloud Run
+service from the [deploy steps](../../README.md#deploy), either open
 
 ```
 http://localhost:5173/?api=https://perihelion-api-373778697784.us-east1.run.app
 ```
 
-or enter the URL on the **Instance** tab. The choice is saved in the browser.
+or enter that URL on the **Instance** tab. The choice is saved in the browser.
 The folder can also be hosted on any static host; the service allows
 cross-origin requests.
 
@@ -65,7 +65,7 @@ so every read and write is attributable to the instance that made it. The
 **Instance** tab shows this instance's log via `GET /api/clients/me/summary`
 and `/requests`.
 
-To try it on two laptops, open the app with `?api=https://perihelion-api-373778697784.us-east1.run.app/api/courses`  
+To try it on two laptops, open the app with `?api=https://perihelion-api-373778697784.us-east1.run.app`  
 on each; each laptop gets its own id.
 
 ## Endpoints used
