@@ -5,8 +5,10 @@ for courses, enrollments, coursework, submissions, work plans, tasks, and weekly
 course sessions, plus an iCalendar (`.ics`) export of a course's sessions,
 manual submission grade recording, grade summaries, automatic work-plan
 generation, workload analysis, academic progress, and per-client request
-tracking. A separate [academic planning client](#client) uses it. Google
-Calendar integration is planned. No authentication is configured.
+tracking. A separate [academic planning client](#client) uses it. Calendar
+data leaves the service as `.ics` files. No authentication is configured.
+How this differs from the [project proposal](#changes-from-the-proposal) is
+below.
 
 ## Team
 
@@ -18,6 +20,32 @@ Calendar integration is planned. No authentication is configured.
 | Kamal Alasgarli | ka3088 |
 | Wanting You | wy2470 |
 | Ryan Shi | rs4669 |
+
+## Changes from the proposal
+
+Workload, work-plan generation, and progress shipped on the proposed paths,
+under `/api`.
+
+- **Grading is a stored percentage.** The proposal's
+  `POST /submissions/{id}/grade` compared answers with a question bank, applied
+  deductions, and returned raw points, final points, and a status. We store
+  one percentage with `PUT /api/submissions/{id}/grade` (0–100). There is no
+  question resource.
+- **Grade summaries were added.** `GET /api/enrollments/{id}/grade-summary`
+  and `GET /api/courses/{id}/grade-summary` average those stored grades.
+  Progress uses the enrollment summary.
+- **One of the three example clients.** We built the academic planning client.
+- **`.ics` instead of Google Calendar.** Course meetings export from
+  `GET /api/courses/{courseId}/calendar.ics`; the client exports a learner's
+  deadlines and tasks. That avoids OAuth and a client secret.
+- **Scoring rules made explicit.** Exams weigh 1.25, assignments 1.0, and a
+  second deadline in the same week adds 2. Work plans place remaining hours
+  in blocks of at most 2, on the least-loaded day before the deadline, within
+  the requested hours per day. Submitted coursework is skipped. Hours are
+  stored to two decimal places.
+- **Added later:** weekly course sessions, `X-Client-Id` request logs, and
+  CORS. API tests are JUnit `*ApiTest` classes in CI, not Postman. PMD
+  reports are under [Static analysis](#static-analysis).
 
 ## Build and run
 
